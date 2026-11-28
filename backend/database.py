@@ -1,0 +1,153 @@
+import sqlite3
+import os
+import json
+from datetime import datetime
+from typing import List, Optional, Dict, Any
+
+DB_PATH = os.path.join(os.path.dirname(__file__), "storage", "assistant.db")
+
+def get_connection():
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+def init_db():
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS sessions (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        session_type TEXT DEFAULT 'general',
+        created_at TEXT NOT NULL,
+        duration_seconds REAL DEFAULT 0,
+        status TEXT DEFAULT 'recording',
+        progress INTEGER DEFAULT 0,
+        progress_message TEXT DEFAULT '',
+        audio_path TEXT,
+        audio_format TEXT DEFAULT 'webm',
+        transcript TEXT,
+        language_detected TEXT DEFAULT 'Auto',
+        notes_json TEXT,
+        output_language TEXT DEFAULT 'original',
+        pdf_path TEXT,
+        error_message TEXT
+    )
+    """)
+    
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT
+    )
+    """)
+    conn.commit()
+    conn.close()
+
+def create_session(session_data: Dict[str, Any]) -> Dict[str, Any]:
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+    INSERT INTO sessions (
+        id, title, session_type, created_at, duration_seconds,
+        status, progress, progress_message, audio_path, audio_format,
+        language_detected, output_language
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        session_data["id"],
+        session_data.get("title", "New Recording"),
+        session_data.get("session_type", "general"),
+        session_data.get("created_at", datetime.now().isoformat()),
+        session_data.get("duration_seconds", 0),
+        session_data.get("status", "recording"),
+        session_data.get("progress", 0),
+        session_data.get("progress_message", "Recording in progress..."),
+        session_data.get("audio_path"),
+        session_data.get("audio_format", "webm"),
+        session_data.get("language_detected", "Auto"),
+        session_data.get("output_language", "original")
+    ))
+    conn.commit()
+    conn.close()
+    return get_session(session_data["id"])
+
+def get_session(session_id: str) -> Optional[Dict[str, Any]]:
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM sessions WHERE id = ?", (session_id,))
+    row = cursor.fetchone()
+    conn.close()
+    if not row:
+        return None
+    d = dict(row)
+    if d.get("notes_json"):
+        try:
+            d["notes"] = json.loads(d["notes_json"])
+        except Exception:
+            d["notes"] = None
+    else:
+        d["notes"] = None
+    return d
+
+def list_sessions() -> List[Dict[str, Any]]:
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, title, session_type, created_at, duration_seconds, status, progress, language_detected, pdf_path FROM sessions ORDER BY created_at DESC")
+    rows = cursor.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def update_session(session_id: str, updates: Dict[str, Any]):
+    conn = get_connection()
+    cursor = conn.cursor()
+    fields = []
+    values = []
+    for k, v in updates.items():
+        if k == "notes" and isinstance(v, (dict, list)):
+            fields.append("notes_json = ?")
+            values.append(json.dumps(v, ensure_ascii=False))
+        elif k != "notes":
+            fields.append(f"{k} = ?")
+            values.append(v)
+    values.append(session_id)
+    cursor.execute(f"UPDATE sessions SET {', '.join(fields)} WHERE id = ?", values)
+    conn.commit()
+    conn.close()
+
+def delete_session(session_id: str) -> bool:
+    session = get_session(session_id)
+    if not session:
+        return False
+    # Remove files
+    if session.get("audio_path") and os.path.exists(session["audio_path"]):
+        try:
+            os.remove(session["audio_path"])
+        except Exception:
+            pass
+    if session.get("pdf_path") and os.path.exists(session["pdf_path"]):
+        try:
+            os.remove(session["pdf_path"])
+        except Exception:
+            pass
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+    conn.commit()
+    conn.close()
+    return True
+
+def get_all_settings() -> Dict[str, str]:
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT key, value FROM settings")
+    rows = cursor.fetchall()
+    conn.close()
+    return {r["key"]: r["value"] for r in rows}
+
+def set_setting(key: str, value: str):
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, value))
+    conn.commit()
+    conn.close()

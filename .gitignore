@@ -1,0 +1,36 @@
+# Secrets and environment files
+.env
+backend/.env
+*.env
+*.env.local
+
+# Node dependencies and build
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+
+# Python cache and environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+env/
+venv/
+backend/__pycache__/
+
+# Local database and binary files
+backend/storage/assistant.db
+cloudflared.exe
+
+# Local recordings (keep directory structure with .gitkeep)
+backend/storage/recordings/*
+!backend/storage/recordings/.gitkeep
+backend/storage/pdfs/*
+!backend/storage/pdfs/.gitkeep
+
+# IDE and OS files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
