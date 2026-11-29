@@ -131,9 +131,20 @@ def get_video_metadata(url: str) -> Dict[str, Any]:
 def download_video_link(url: str, output_path: str, max_size_mb: int = 500) -> Dict[str, Any]:
     """
     Safely downloads public video to local storage path with size and duration safety limits.
+    Locates FFmpeg automatically via imageio_ffmpeg or system PATH.
     """
     import yt_dlp
+    import shutil
     
+    # Locate FFmpeg binary
+    ffmpeg_exe = shutil.which("ffmpeg")
+    if not ffmpeg_exe:
+        try:
+            import imageio_ffmpeg
+            ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            ffmpeg_exe = None
+
     # Progress hook to abort if file size exceeds limit
     max_bytes = max_size_mb * 1024 * 1024
     
@@ -144,15 +155,19 @@ def download_video_link(url: str, output_path: str, max_size_mb: int = 500) -> D
                 raise ValueError(f"Video file exceeds {max_size_mb}MB limit. Aborted.")
 
     ydl_opts = {
-        'format': 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720]/best',
+        'format': 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=720]+bestaudio/best[height<=720][ext=mp4]/best[height<=720]/best',
         'outtmpl': output_path,
         'noplaylist': True,
         'socket_timeout': 30,
         'progress_hooks': [progress_hook],
         'quiet': True,
         'no_warnings': True,
-        'overwrites': True
+        'overwrites': True,
+        'merge_output_format': 'mp4'
     }
+
+    if ffmpeg_exe:
+        ydl_opts['ffmpeg_location'] = ffmpeg_exe
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)
