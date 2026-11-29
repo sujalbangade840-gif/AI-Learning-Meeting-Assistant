@@ -1,14 +1,24 @@
+export const DEFAULT_LIVE_TUNNEL = 'https://trust-majority-billing-commit.trycloudflare.com';
+
 export function getApiBase() {
   // 1. Check user-configured backend URL in localStorage
   const custom = typeof window !== 'undefined' ? localStorage.getItem('omniscribe_backend_url') : null;
   if (custom && custom.trim()) {
-    return custom.trim().replace(/\/+$/, '');
+    let clean = custom.trim().replace(/\/+$/, '');
+    if (!clean.endsWith('/api')) clean = `${clean}/api`;
+    return clean;
   }
   // 2. Check Vite environment variable
   if (import.meta.env.VITE_API_URL && import.meta.env.VITE_API_URL.trim()) {
-    return import.meta.env.VITE_API_URL.trim().replace(/\/+$/, '');
+    let clean = import.meta.env.VITE_API_URL.trim().replace(/\/+$/, '');
+    if (!clean.endsWith('/api')) clean = `${clean}/api`;
+    return clean;
   }
-  // 3. Fallback to local relative /api (handled by Vite dev/preview proxy)
+  // 3. Fallback when on Vercel or remote deployment
+  if (typeof window !== 'undefined' && (window.location.hostname.includes('vercel.app') || (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1' && !window.location.hostname.startsWith('192.168.') && !window.location.hostname.startsWith('10.')))) {
+    return `${DEFAULT_LIVE_TUNNEL}/api`;
+  }
+  // 4. Fallback to local relative /api (handled by Vite dev/preview proxy)
   return '/api';
 }
 
@@ -16,14 +26,18 @@ export function setBackendUrl(url) {
   if (!url || !url.trim()) {
     localStorage.removeItem('omniscribe_backend_url');
   } else {
-    localStorage.setItem('omniscribe_backend_url', url.trim().replace(/\/+$/, ''));
+    let clean = url.trim().replace(/\/+$/, '');
+    localStorage.setItem('omniscribe_backend_url', clean);
   }
 }
 
 export async function testBackendConnection(targetUrl = null) {
-  const base = targetUrl ? targetUrl.trim().replace(/\/+$/, '') : getApiBase();
+  let base = targetUrl ? targetUrl.trim().replace(/\/+$/, '') : getApiBase();
+  if (targetUrl && !base.endsWith('/api')) {
+    base = `${base}/api`;
+  }
   try {
-    const res = await fetch(`${base}/health`, { signal: AbortSignal.timeout(5000) });
+    const res = await fetch(`${base}/health`, { signal: AbortSignal.timeout(6000) });
     if (!res.ok) return { success: false, status: res.status };
     const data = await res.json();
     return { success: data.status === 'healthy', data };
@@ -80,29 +94,29 @@ export async function createSession(title = 'New Recording', sessionType = 'gene
   return res.json();
 }
 
-export async function uploadAudio(sessionId, audioBlob, durationSeconds) {
+export async function uploadAudioChunk(sessionId, chunkIndex, blob) {
   const formData = new FormData();
-  formData.append('file', audioBlob, `recording_${sessionId}.webm`);
-  formData.append('duration_seconds', durationSeconds.toString());
+  formData.append('chunk_index', chunkIndex);
+  formData.append('file', blob, `chunk_${chunkIndex}.webm`);
 
-  const res = await fetch(`${getApiBase()}/sessions/${sessionId}/audio`, {
+  const res = await fetch(`${getApiBase()}/sessions/${sessionId}/chunk`, {
     method: 'POST',
     body: formData
   });
-  if (!res.ok) throw new Error(`Upload audio failed with status ${res.status}`);
+  if (!res.ok) throw new Error(`Chunk upload failed with status ${res.status}`);
   return res.json();
 }
 
-export async function uploadAudioChunk(sessionId, chunkIndex, chunkBlob) {
+export async function uploadAudio(sessionId, blob, durationSeconds = 0) {
   const formData = new FormData();
-  formData.append('chunk_index', chunkIndex.toString());
-  formData.append('chunk_file', chunkBlob, `chunk_${chunkIndex}.webm`);
+  formData.append('file', blob, 'recording.webm');
+  formData.append('duration', durationSeconds);
 
-  const res = await fetch(`${getApiBase()}/sessions/${sessionId}/audio-chunk`, {
+  const res = await fetch(`${getApiBase()}/sessions/${sessionId}/upload`, {
     method: 'POST',
     body: formData
   });
-  if (!res.ok) throw new Error(`Upload audio chunk failed with status ${res.status}`);
+  if (!res.ok) throw new Error(`Upload failed with status ${res.status}`);
   return res.json();
 }
 
@@ -110,7 +124,7 @@ export async function startAIProcessing(sessionId) {
   const res = await fetch(`${getApiBase()}/sessions/${sessionId}/process`, {
     method: 'POST'
   });
-  if (!res.ok) throw new Error(`Processing failed with status ${res.status}`);
+  if (!res.ok) throw new Error(`Processing trigger failed with status ${res.status}`);
   return res.json();
 }
 
@@ -118,17 +132,17 @@ export async function translateNotes(sessionId, targetLanguage) {
   const res = await fetch(`${getApiBase()}/sessions/${sessionId}/translate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ target_language: targetLanguage })
+    body: JSON.stringify({ language: targetLanguage })
   });
-  if (!res.ok) throw new Error(`Translate notes failed with status ${res.status}`);
+  if (!res.ok) throw new Error(`Translation failed with status ${res.status}`);
   return res.json();
 }
 
 export async function generatePDF(sessionId) {
-  const res = await fetch(`${getApiBase()}/sessions/${sessionId}/generate-pdf`, {
+  const res = await fetch(`${getApiBase()}/sessions/${sessionId}/pdf`, {
     method: 'POST'
   });
-  if (!res.ok) throw new Error(`Generate PDF failed with status ${res.status}`);
+  if (!res.ok) throw new Error(`PDF generation failed with status ${res.status}`);
   return res.json();
 }
 
@@ -140,11 +154,13 @@ export function getVideoStreamUrl(sessionId) {
   return `${getApiBase()}/sessions/${sessionId}/video`;
 }
 
-export function getFrameImageUrl(sessionId, filename) {
+export function getVideoFrameUrl(sessionId, filename) {
   return `${getApiBase()}/sessions/${sessionId}/frames/${filename}`;
 }
 
-export async function uploadVideoForAnalysis(file, title = null) {
+export const getFrameImageUrl = getVideoFrameUrl;
+
+export async function uploadVideoFile(file, title = '') {
   const formData = new FormData();
   formData.append('file', file);
   if (title) formData.append('title', title);
@@ -159,6 +175,8 @@ export async function uploadVideoForAnalysis(file, title = null) {
   }
   return res.json();
 }
+
+export const uploadVideoForAnalysis = uploadVideoFile;
 
 export async function analyzeVideoLink(url) {
   const res = await fetch(`${getApiBase()}/video/analyze-link`, {

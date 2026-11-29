@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { X, Cpu, HardDrive, CheckCircle2, ShieldCheck, Server, RefreshCw, AlertCircle } from 'lucide-react';
-import { getApiBase, setBackendUrl, testBackendConnection, fetchSettings, updateSettings } from '../services/api';
+import { X, Cpu, HardDrive, CheckCircle2, ShieldCheck, Server, RefreshCw, AlertCircle, Link2 } from 'lucide-react';
+import { getApiBase, setBackendUrl, testBackendConnection, fetchSettings, updateSettings, DEFAULT_LIVE_TUNNEL } from '../services/api';
 
 export default function SettingsModal({ isOpen, onClose }) {
   const [hardware, setHardware] = useState(null);
@@ -131,6 +131,20 @@ export default function SettingsModal({ isOpen, onClose }) {
             >
               <RefreshCw className={`w-3 h-3 ${testingConnection ? 'animate-spin' : ''}`} />
               <span>Test</span>
+            </button>
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-zinc-500 pt-0.5">
+            <span>Live tunnel detected:</span>
+            <button
+              type="button"
+              onClick={() => {
+                setBackendUrlInput(DEFAULT_LIVE_TUNNEL);
+                testBackendConnection(DEFAULT_LIVE_TUNNEL).then(setTestResult);
+              }}
+              className="text-zinc-700 dark:text-zinc-300 underline hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center gap-1 font-medium"
+            >
+              <Link2 className="w-3 h-3" />
+              <span>Use Active Cloudflare Tunnel</span>
             </button>
           </div>
           {testResult && (
