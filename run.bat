@@ -2,21 +2,38 @@
 title AI Learning & Meeting Assistant
 echo ======================================================================
 echo               AI LEARNING & MEETING ASSISTANT
-echo        Multilingual Speech - Smart Notes - Diagrams - PDF
+echo        Offline-First AI - Multilingual Speech - Smart Notes - PDF
 echo ======================================================================
 echo.
 
 cd /d "%~dp0"
 
-echo [1/3] Starting FastAPI Backend on http://localhost:8000 ...
+echo [1/4] Checking Local Ollama AI Engine...
+curl -s http://127.0.0.1:11434/api/tags >nul 2>&1
+if %errorlevel% neq 0 (
+    echo Starting Local Ollama Server...
+    if exist "%LOCALAPPDATA%\Programs\Ollama\ollama.exe" (
+        start "Ollama Engine" "%LOCALAPPDATA%\Programs\Ollama\ollama.exe" serve
+    ) else (
+        start "Ollama Engine" ollama serve
+    )
+    timeout /t 3 >nul
+) else (
+    echo Local Ollama is active.
+)
+
+echo.
+echo [2/4] Starting FastAPI Backend on http://localhost:8000 ...
 start "Assistant Backend" cmd /k "cd backend && python main.py"
 
-echo [2/3] Starting React Frontend on http://localhost:5173 ...
+echo.
+echo [3/4] Starting React Frontend on http://localhost:5173 ...
 start "Assistant Frontend" cmd /k "cd frontend && npm run preview"
 
 timeout /t 3 >nul
 
-echo [3/3] Launching Cloudflare HTTPS Live Mobile Tunnel...
+echo.
+echo [4/4] Launching Cloudflare HTTPS Live Mobile Tunnel...
 if not exist "%TEMP%\cloudflared.exe" (
     copy "cloudflared.exe" "%TEMP%\cloudflared.exe" >nul 2>&1
 )

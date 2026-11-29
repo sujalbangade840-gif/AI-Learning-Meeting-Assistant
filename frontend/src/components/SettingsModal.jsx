@@ -1,29 +1,36 @@
 import React, { useState, useEffect } from 'react';
-import { X, Key, Globe, Shield, Save, CheckCircle, HardDrive } from 'lucide-react';
+import { X, Cpu, HardDrive, CheckCircle, ShieldCheck, Zap, Server } from 'lucide-react';
 import { fetchSettings, updateSettings } from '../services/api';
 
 export default function SettingsModal({ isOpen, onClose }) {
-  const [apiKey, setApiKey] = useState('');
-  const [maskedKey, setMaskedKey] = useState('');
-  const [model, setModel] = useState('gemini-3.8-flash');
+  const [hardware, setHardware] = useState(null);
+  const [offlineStatus, setOfflineStatus] = useState(null);
+  const [whisperModel, setWhisperModel] = useState('base');
+  const [ollamaModel, setOllamaModel] = useState('qwen2.5:1.5b');
   const [defaultLang, setDefaultLang] = useState('original');
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
-      loadSettings();
+      loadData();
     }
   }, [isOpen]);
 
-  async function loadSettings() {
+  async function loadData() {
     try {
-      const data = await fetchSettings();
-      setMaskedKey(data.gemini_api_key_masked || '');
-      setModel(data.gemini_model || 'gemini-3.8-flash');
-      setDefaultLang(data.default_output_language || 'original');
+      const hwRes = await fetch('/api/hardware').then(r => r.json());
+      setHardware(hwRes);
+      
+      const offRes = await fetch('/api/offline-status').then(r => r.json());
+      setOfflineStatus(offRes);
+
+      const settings = await fetchSettings();
+      if (settings.whisper_model) setWhisperModel(settings.whisper_model);
+      if (settings.ollama_model) setOllamaModel(settings.ollama_model);
+      if (settings.default_output_language) setDefaultLang(settings.default_output_language);
     } catch (err) {
-      console.warn('Failed to load settings:', err);
+      console.warn('Failed to load settings data:', err);
     }
   }
 
@@ -33,16 +40,13 @@ export default function SettingsModal({ isOpen, onClose }) {
     setSavedSuccess(false);
     try {
       await updateSettings({
-        gemini_api_key: apiKey ? apiKey.trim() : undefined,
-        gemini_model: model,
+        ai_mode: 'offline',
+        whisper_model: whisperModel,
+        ollama_model: ollamaModel,
         default_output_language: defaultLang
       });
       setSavedSuccess(true);
-      setApiKey('');
-      await loadSettings();
-      setTimeout(() => {
-        setSavedSuccess(false);
-      }, 2500);
+      setTimeout(() => setSavedSuccess(false), 2500);
     } catch (err) {
       alert('Failed to save settings: ' + err.message);
     } finally {
@@ -54,20 +58,20 @@ export default function SettingsModal({ isOpen, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl relative overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl relative overflow-hidden max-h-[90vh] overflow-y-auto">
         
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-lg bg-brand-500/10 text-brand-600 dark:text-brand-400 flex items-center justify-center">
-              <Key className="w-4 h-4" />
+            <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
               <h3 className="font-bold text-slate-900 dark:text-white text-base">
-                Application Settings
+                100% Offline AI Configuration
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                AI configuration, language preferences &amp; storage
+                Local Whisper speech recognition &amp; local Ollama inference
               </p>
             </div>
           </div>
@@ -79,45 +83,75 @@ export default function SettingsModal({ isOpen, onClose }) {
           </button>
         </div>
 
+        {/* Offline Banner */}
+        <div className="mt-4 p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 flex items-start space-x-3 text-xs text-emerald-800 dark:text-emerald-200">
+          <Zap className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <span className="font-bold">Offline-First Engine Active</span>
+            <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
+              Zero cloud APIs. No Gemini/OpenAI keys or subscriptions required. All audio, transcripts, and notes are processed and stored locally.
+            </p>
+          </div>
+        </div>
+
+        {/* Hardware Detection Box */}
+        {hardware && (
+          <div className="mt-4 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
+            <div className="flex items-center space-x-2 font-bold text-slate-800 dark:text-slate-200">
+              <Cpu className="w-4 h-4 text-brand-600" />
+              <span>Detected Hardware Profile</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+              <div><b>CPU:</b> {hardware.cpu_cores} Cores ({hardware.logical_cpus} Threads)</div>
+              <div><b>RAM:</b> {hardware.total_ram_gb} GB ({hardware.free_ram_gb} GB Available)</div>
+              <div><b>GPU:</b> {hardware.gpu_name || 'CPU Mode'}</div>
+              <div><b>VRAM:</b> {hardware.vram_mb > 0 ? `${Math.round(hardware.vram_mb/1024)} GB` : 'Integrated'}</div>
+            </div>
+          </div>
+        )}
+
         {/* Form Body */}
-        <form onSubmit={handleSave} className="mt-5 space-y-4">
+        <form onSubmit={handleSave} className="mt-4 space-y-4">
           
-          {/* Gemini API Key */}
+          {/* Local Speech Recognition Model */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center justify-between">
-              <span>Google Gemini API Key</span>
-              {maskedKey && (
-                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono">
-                  Active: {maskedKey}
-                </span>
-              )}
+              <span>Local Speech Recognition Engine</span>
+              <span className="text-[10px] text-emerald-600 font-medium">Faster-Whisper (Int8)</span>
             </label>
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder={maskedKey ? "Enter new key to change..." : "AIzaSy..."}
-              className="w-full text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 transition-all font-mono"
-            />
+            <select
+              value={whisperModel}
+              onChange={(e) => setWhisperModel(e.target.value)}
+              className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+            >
+              <option value="base">Base Multilingual (~74M params) - Recommended Fast</option>
+              <option value="tiny">Tiny (~39M params) - Ultra Lightweight</option>
+              <option value="small">Small Multilingual (~244M params) - Maximum Accuracy</option>
+            </select>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-              Supports Gemini 3.8 Flash with native multilingual audio comprehension.
+              Supports English, Hindi, Marathi, and Hinglish with automatic language detection.
             </p>
           </div>
 
-          {/* Model Selection */}
+          {/* Local LLM Model */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-              AI Intelligence Model
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center justify-between">
+              <span>Local LLM Note-Taking Model</span>
+              <span className="text-[10px] text-emerald-600 font-medium">Ollama (Localhost)</span>
             </label>
             <select
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              className="w-full text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 transition-all"
+              value={ollamaModel}
+              onChange={(e) => setOllamaModel(e.target.value)}
+              className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
             >
-              <option value="gemini-3.8-flash">gemini-3.8-flash (Recommended - Multilingual &amp; Fast)</option>
-              <option value="gemini-2.0-flash">gemini-2.0-flash</option>
-              <option value="gemini-1.5-flash">gemini-1.5-flash</option>
+              <option value="qwen2.5:1.5b">Qwen 2.5 (1.5B) - Recommended Multilingual &amp; Lightweight</option>
+              <option value="qwen2.5:3b">Qwen 2.5 (3B) - Enhanced Accuracy for RTX 3060</option>
+              <option value="llama3.2:1b">Llama 3.2 (1B) - Fast English Summarizer</option>
+              <option value="gemma2:2b">Gemma 2 (2B) - Google Local Model</option>
             </select>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+              Top-tier performance on Hindi, Marathi, and Hinglish technical lectures and meetings.
+            </p>
           </div>
 
           {/* Default Output Language */}
@@ -128,34 +162,31 @@ export default function SettingsModal({ isOpen, onClose }) {
             <select
               value={defaultLang}
               onChange={(e) => setDefaultLang(e.target.value)}
-              className="w-full text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 transition-all"
+              className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
             >
               <option value="original">Original / Natural (Matches Speaker Speech: Hinglish/English)</option>
               <option value="English">English</option>
-              <option value="Hinglish">Hinglish (Hindi in Latin script + English terms)</option>
+              <option value="Hinglish">Hinglish</option>
               <option value="Hindi">Hindi (हिंदी)</option>
               <option value="Marathi">Marathi (मराठी)</option>
             </select>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-              You can also switch the output language anytime on the Notes Preview screen before generating PDF.
-            </p>
           </div>
 
-          {/* Security & Storage Note */}
+          {/* Local Storage & PDF Note */}
           <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-400 space-y-1">
             <div className="flex items-center space-x-1.5 font-semibold text-slate-800 dark:text-slate-200">
-              <HardDrive className="w-4 h-4 text-brand-500" />
-              <span>Self-Contained Portable Storage</span>
+              <HardDrive className="w-4 h-4 text-emerald-600" />
+              <span>Offline USB Storage &amp; Unicode PDF</span>
             </div>
             <p className="text-[11px]">
-              All recordings, notes, and generated PDFs remain securely saved on your USB drive. No data is stored on external unencrypted servers.
+              Whisper models, audio recordings, SQLite database, and PDFs are all saved directly to your USB drive with full Devanagari Unicode support.
             </p>
           </div>
 
           {/* Footer Save */}
           <div className="pt-2 flex items-center justify-end space-x-3">
             {savedSuccess && (
-              <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium flex items-center space-x-1">
+              <span className="text-xs text-emerald-600 font-medium flex items-center space-x-1">
                 <CheckCircle className="w-4 h-4" />
                 <span>Saved successfully!</span>
               </span>
@@ -170,10 +201,9 @@ export default function SettingsModal({ isOpen, onClose }) {
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-95 text-white text-xs font-semibold shadow-md shadow-brand-500/20 transition-all flex items-center space-x-1.5"
+              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all flex items-center space-x-1.5"
             >
-              <Save className="w-3.5 h-3.5" />
-              <span>{saving ? 'Saving...' : 'Save Settings'}</span>
+              <span>{saving ? 'Saving...' : 'Save Configuration'}</span>
             </button>
           </div>
 

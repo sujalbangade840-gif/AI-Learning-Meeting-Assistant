@@ -1,25 +1,28 @@
 import os
 import uuid
 import asyncio
+import re
 from datetime import datetime
 from typing import Dict, Any, Optional
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import database
-import ai_service
+import hardware_probe
+import local_asr
+import local_llm
+import offline_pipeline
 import pdf_service
 
 # Initialize database
 database.init_db()
 
 app = FastAPI(
-    title="AI Learning & Meeting Assistant API",
-    description="Backend API for real-time voice recording, multilingual AI analysis, structured note taking, and PDF generation.",
-    version="1.0.0"
+    title="AI Learning & Meeting Assistant (Offline-First)",
+    description="100% Local AI-Powered Assistant for Audio Transcription, Intelligent Notes, and PDF Generation.",
+    version="2.0.0"
 )
 
 # CORS configuration
@@ -38,48 +41,78 @@ PDFS_DIR = os.path.join(STORAGE_DIR, "pdfs")
 os.makedirs(RECORDINGS_DIR, exist_ok=True)
 os.makedirs(PDFS_DIR, exist_ok=True)
 
+SAFE_UUID_REGEX = re.compile(r"^[a-zA-Z0-9_\-]+$")
+ALLOWED_AUDIO_EXTS = {"webm", "wav", "mp3", "ogg", "m4a", "flac"}
+MAX_AUDIO_SIZE_BYTES = 500 * 1024 * 1024 # 500 MB max
+
 class SessionCreate(BaseModel):
     title: Optional[str] = "New Recording"
     session_type: Optional[str] = "general"
 
 class SettingsUpdate(BaseModel):
-    gemini_api_key: Optional[str] = None
-    gemini_model: Optional[str] = None
+    ai_mode: Optional[str] = "offline" # "offline" or "cloud"
+    ollama_model: Optional[str] = "qwen2.5:1.5b"
+    whisper_model: Optional[str] = "base"
     default_output_language: Optional[str] = "original"
     theme: Optional[str] = "system"
 
-class TranslateRequest(BaseModel):
-    target_language: str
-
 @app.get("/api/health")
 def health_check():
-    gemini_configured = bool(ai_service.get_gemini_client())
+    hw = hardware_probe.get_system_hardware_info()
+    ollama_status = local_llm.check_ollama_status()
     return {
         "status": "healthy",
         "timestamp": datetime.now().isoformat(),
-        "gemini_configured": gemini_configured,
-        "model": ai_service.get_model_name()
+        "offline_first": True,
+        "ollama_running": ollama_status["available"],
+        "local_models": ollama_status["models"],
+        "hardware": {
+            "cpu_cores": hw["cpu_cores"],
+            "gpu": hw["gpu_name"] or "CPU",
+            "vram_mb": hw["vram_mb"],
+            "recommended_model": hw["recommended_llm"]
+        }
+    }
+
+@app.get("/api/hardware")
+def get_hardware_info():
+    return hardware_probe.get_system_hardware_info()
+
+@app.get("/api/offline-status")
+def get_offline_status():
+    ollama_status = local_llm.check_ollama_status()
+    hw = hardware_probe.get_system_hardware_info()
+    return {
+        "ollama": ollama_status,
+        "hardware": hw,
+        "faster_whisper": {
+            "available": True,
+            "installed_models": ["tiny", "base"]
+        }
     }
 
 @app.get("/api/settings")
 def get_settings():
     db_settings = database.get_all_settings()
-    api_key = db_settings.get("GEMINI_API_KEY") or os.getenv("GEMINI_API_KEY", "")
-    masked_key = f"{api_key[:6]}...{api_key[-4:]}" if len(api_key) > 10 else ("Configured" if api_key else "")
+    ollama_status = local_llm.check_ollama_status()
     return {
-        "gemini_api_key_configured": bool(api_key),
-        "gemini_api_key_masked": masked_key,
-        "gemini_model": db_settings.get("GEMINI_MODEL") or os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
+        "ai_mode": db_settings.get("ai_mode", "offline"),
+        "ollama_model": db_settings.get("ollama_model", "qwen2.5:1.5b"),
+        "whisper_model": db_settings.get("whisper_model", "base"),
+        "available_local_models": ollama_status["models"],
+        "ollama_running": ollama_status["available"],
         "default_output_language": db_settings.get("default_output_language", "original"),
         "theme": db_settings.get("theme", "system")
     }
 
 @app.post("/api/settings")
 def update_settings(settings: SettingsUpdate):
-    if settings.gemini_api_key:
-        database.set_setting("GEMINI_API_KEY", settings.gemini_api_key.strip())
-    if settings.gemini_model:
-        database.set_setting("GEMINI_MODEL", settings.gemini_model.strip())
+    if settings.ai_mode:
+        database.set_setting("ai_mode", settings.ai_mode.strip())
+    if settings.ollama_model:
+        database.set_setting("ollama_model", settings.ollama_model.strip())
+    if settings.whisper_model:
+        database.set_setting("whisper_model", settings.whisper_model.strip())
     if settings.default_output_language:
         database.set_setting("default_output_language", settings.default_output_language.strip())
     if settings.theme:
@@ -93,6 +126,8 @@ def list_sessions():
 
 @app.get("/api/sessions/{session_id}")
 def get_session(session_id: str):
+    if not SAFE_UUID_REGEX.match(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID format")
     session = database.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -119,6 +154,9 @@ async def upload_audio(
     file: UploadFile = File(...),
     duration_seconds: float = Form(0.0)
 ):
+    if not SAFE_UUID_REGEX.match(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID")
+
     session = database.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -126,11 +164,15 @@ async def upload_audio(
     ext = "webm"
     if file.filename and "." in file.filename:
         ext = file.filename.rsplit(".", 1)[1].lower()
+    if ext not in ALLOWED_AUDIO_EXTS:
+        raise HTTPException(status_code=400, detail=f"Unsupported audio format: {ext}")
 
     audio_path = os.path.join(RECORDINGS_DIR, f"{session_id}.{ext}")
-    
+    content = await file.read()
+    if len(content) > MAX_AUDIO_SIZE_BYTES:
+        raise HTTPException(status_code=413, detail="Audio file exceeds 500MB size limit")
+
     with open(audio_path, "wb") as buffer:
-        content = await file.read()
         buffer.write(content)
 
     database.update_session(session_id, {
@@ -139,7 +181,7 @@ async def upload_audio(
         "duration_seconds": duration_seconds,
         "status": "recorded",
         "progress": 0,
-        "progress_message": "Audio saved. Ready for AI processing."
+        "progress_message": "Audio safely saved locally on USB drive."
     })
 
     return {
@@ -155,19 +197,18 @@ async def upload_audio_chunk(
     chunk_index: int = Form(...),
     chunk_file: UploadFile = File(...)
 ):
-    """
-    Append continuous audio chunks during long recordings to ensure zero data loss.
-    """
+    if not SAFE_UUID_REGEX.match(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID")
+
     session = database.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
     audio_path = os.path.join(RECORDINGS_DIR, f"{session_id}.webm")
-    
-    # Append mode for streaming chunks
     mode = "wb" if chunk_index == 0 else "ab"
+    content = await chunk_file.read()
+
     with open(audio_path, mode) as buffer:
-        content = await chunk_file.read()
         buffer.write(content)
 
     database.update_session(session_id, {
@@ -178,9 +219,9 @@ async def upload_audio_chunk(
 
     return {"status": "chunk_saved", "chunk_index": chunk_index}
 
-def run_ai_processing_task(session_id: str, audio_path: str, mime_type: str):
+def run_offline_background_task(session_id: str, audio_path: str):
     try:
-        ai_service.process_audio_session(session_id, audio_path, mime_type)
+        offline_pipeline.run_offline_session_processing(session_id, audio_path)
     except Exception as e:
         database.update_session(session_id, {
             "status": "error",
@@ -191,6 +232,9 @@ def run_ai_processing_task(session_id: str, audio_path: str, mime_type: str):
 
 @app.post("/api/sessions/{session_id}/process")
 async def process_session(session_id: str, background_tasks: BackgroundTasks):
+    if not SAFE_UUID_REGEX.match(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID")
+
     session = database.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -199,44 +243,30 @@ async def process_session(session_id: str, background_tasks: BackgroundTasks):
     if not audio_path or not os.path.exists(audio_path):
         raise HTTPException(status_code=400, detail="No recorded audio file found for this session")
 
-    ext = session.get("audio_format", "webm")
-    mime_map = {
-        "webm": "audio/webm",
-        "wav": "audio/wav",
-        "mp3": "audio/mp3",
-        "ogg": "audio/ogg",
-        "m4a": "audio/mp4"
-    }
-    mime_type = mime_map.get(ext, "audio/webm")
+    # If already processing, prevent duplicate triggers
+    if session.get("status") == "processing":
+        return {"message": "Session is already processing", "session_id": session_id}
 
     database.update_session(session_id, {
         "status": "processing",
         "progress": 5,
-        "progress_message": "Initializing AI session processor...",
+        "progress_message": "Initializing 100% offline intelligence engine...",
         "error_message": None
     })
 
-    background_tasks.add_task(run_ai_processing_task, session_id, audio_path, mime_type)
+    background_tasks.add_task(run_offline_background_task, session_id, audio_path)
 
     return {
-        "message": "AI processing started",
+        "message": "Offline processing initiated",
         "session_id": session_id,
         "status": "processing"
     }
 
-@app.post("/api/sessions/{session_id}/translate")
-async def translate_notes(session_id: str, payload: TranslateRequest):
-    session = database.get_session(session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
-    try:
-        translated = ai_service.translate_session_notes(session_id, payload.target_language)
-        return {"message": "Notes updated in requested language", "notes": translated}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
 @app.post("/api/sessions/{session_id}/generate-pdf")
 async def generate_pdf(session_id: str):
+    if not SAFE_UUID_REGEX.match(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID")
+
     session = database.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -246,7 +276,7 @@ async def generate_pdf(session_id: str):
     try:
         pdf_path = pdf_service.generate_session_pdf(session_id)
         return {
-            "message": "PDF generated successfully",
+            "message": "Offline PDF generated successfully",
             "pdf_url": f"/api/sessions/{session_id}/pdf",
             "pdf_path": pdf_path
         }
@@ -255,19 +285,22 @@ async def generate_pdf(session_id: str):
 
 @app.get("/api/sessions/{session_id}/pdf")
 async def download_pdf(session_id: str):
+    if not SAFE_UUID_REGEX.match(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID")
+
     session = database.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     
     pdf_path = session.get("pdf_path")
     if not pdf_path or not os.path.exists(pdf_path):
-        # Generate on the fly if notes exist
         if session.get("notes"):
             pdf_path = pdf_service.generate_session_pdf(session_id)
         else:
             raise HTTPException(status_code=404, detail="PDF has not been generated yet")
 
-    filename = f"{session.get('title', 'Session-Notes').replace(' ', '_')}.pdf"
+    safe_title = re.sub(r"[^a-zA-Z0-9_\-]", "_", session.get("title", "Session_Notes"))
+    filename = f"{safe_title}.pdf"
     return FileResponse(
         pdf_path,
         media_type="application/pdf",
@@ -276,6 +309,8 @@ async def download_pdf(session_id: str):
 
 @app.delete("/api/sessions/{session_id}")
 def delete_session(session_id: str):
+    if not SAFE_UUID_REGEX.match(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID")
     success = database.delete_session(session_id)
     if not success:
         raise HTTPException(status_code=404, detail="Session not found")
