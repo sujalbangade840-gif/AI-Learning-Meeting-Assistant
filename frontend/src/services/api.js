@@ -1,4 +1,4 @@
-export const DEFAULT_LIVE_TUNNEL = 'https://trust-majority-billing-commit.trycloudflare.com';
+export const DEFAULT_LIVE_TUNNEL = 'https://operating-brunswick-either-speakers.trycloudflare.com';
 
 export function getApiBase() {
   // 1. Check user-configured backend URL in localStorage
