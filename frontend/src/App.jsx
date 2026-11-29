@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Navbar from './components/Navbar';
+import PWAInstallPrompt from './components/PWAInstallPrompt';
 import HomeView from './components/HomeView';
 import RecordingView from './components/RecordingView';
 import ProcessingView from './components/ProcessingView';
@@ -325,6 +326,9 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
       
+      {/* PWA Mobile & Desktop Install Prompt */}
+      <PWAInstallPrompt isDark={isDark} />
+
       {/* Top Navbar */}
       <Navbar
         onOpenSettings={() => setIsSettingsOpen(true)}

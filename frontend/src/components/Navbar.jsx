@@ -1,7 +1,44 @@
-import React from 'react';
-import { Sparkles, Settings, Moon, Sun, ShieldCheck } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Sparkles, Settings, Moon, Sun, Download, Smartphone } from 'lucide-react';
 
 export default function Navbar({ onOpenSettings, isDark, toggleTheme, isConnected }) {
+  const [deferredPrompt, setDeferredPrompt] = useState(null);
+  const [isInstallable, setIsInstallable] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(false);
+
+  useEffect(() => {
+    const isRunningStandalone = 
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true;
+
+    if (isRunningStandalone) {
+      setIsStandalone(true);
+      return;
+    }
+
+    const handleBeforeInstallPrompt = (e) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+      setIsInstallable(true);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+  }, []);
+
+  const handleInstallClick = async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        setIsInstallable(false);
+        setDeferredPrompt(null);
+      }
+    } else {
+      alert('To install on Mobile/Desktop:\n\n• Android: Tap browser Menu (⋮) → "Install app" or "Add to Home Screen"\n• iPhone/iPad: Tap Safari Share button (📤) → "Add to Home Screen"\n• Desktop: Click the install icon in the URL bar');
+    }
+  };
+
   return (
     <header className="sticky top-0 z-30 w-full bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
@@ -34,6 +71,18 @@ export default function Navbar({ onOpenSettings, isDark, toggleTheme, isConnecte
             <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-500 animate-ping' : 'bg-amber-500'}`} />
             <span className="font-medium">{isConnected ? 'AI Ready' : 'Connecting...'}</span>
           </div>
+
+          {/* Install App Button (When not already standalone) */}
+          {!isStandalone && (
+            <button
+              onClick={handleInstallClick}
+              className="px-2.5 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 transition-colors flex items-center space-x-1 text-xs font-semibold shadow-sm"
+              title="Install this app on your mobile device or computer"
+            >
+              <Smartphone className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Install App</span>
+            </button>
+          )}
 
           {/* Theme Toggle */}
           <button
