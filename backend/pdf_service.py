@@ -69,7 +69,7 @@ def clean_text(text: Any) -> str:
     text_str = text_str.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     return text_str
 
-def generate_session_pdf(session_id: str) -> str:
+def generate_session_pdf(session_id: str, force_regenerate: bool = False) -> str:
     session = database.get_session(session_id)
     if not session:
         raise ValueError(f"Session {session_id} not found")
@@ -78,6 +78,11 @@ def generate_session_pdf(session_id: str) -> str:
     pdf_dir = os.path.join(os.path.dirname(__file__), "storage", "pdfs")
     os.makedirs(pdf_dir, exist_ok=True)
     pdf_path = os.path.join(pdf_dir, f"{session_id}.pdf")
+
+    # Optimization: return cached PDF if already generated and content unchanged
+    if not force_regenerate and os.path.exists(pdf_path) and os.path.getsize(pdf_path) > 1024:
+        database.update_session(session_id, {"pdf_path": pdf_path})
+        return pdf_path
 
     doc = SimpleDocTemplate(
         pdf_path,

@@ -1,6 +1,7 @@
 import os
 import uuid
 import asyncio
+import threading
 import re
 from datetime import datetime
 from typing import Dict, Any, Optional
@@ -16,8 +17,14 @@ import local_llm
 import offline_pipeline
 import pdf_service
 
-# Initialize database
+# Initialize database and recover interrupted jobs
 database.init_db()
+recovered_jobs = database.recover_interrupted_sessions()
+if recovered_jobs > 0:
+    print(f"[Startup] Recovered {recovered_jobs} interrupted processing sessions.")
+
+# Concurrency lock to prevent GPU VRAM contention
+PIPELINE_LOCK = threading.Lock()
 
 app = FastAPI(
     title="AI Learning & Meeting Assistant (Offline-First)",
@@ -258,15 +265,36 @@ async def upload_audio_chunk(
     return {"status": "chunk_saved", "chunk_index": chunk_index}
 
 def run_offline_background_task(session_id: str, audio_path: str):
-    try:
-        offline_pipeline.run_offline_session_processing(session_id, audio_path)
-    except Exception as e:
-        database.update_session(session_id, {
-            "status": "error",
-            "progress": 0,
-            "error_message": str(e),
-            "progress_message": f"Processing failed: {str(e)}"
-        })
+    with PIPELINE_LOCK:
+        try:
+            offline_pipeline.run_offline_session_processing(session_id, audio_path)
+        except Exception as e:
+            database.update_session(session_id, {
+                "status": "error",
+                "progress": 0,
+                "error_message": str(e),
+                "progress_message": f"Processing failed: {str(e)}"
+            })
+
+@app.post("/api/sessions/{session_id}/retry")
+async def retry_session(session_id: str, background_tasks: BackgroundTasks):
+    if not SAFE_UUID_REGEX.match(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID")
+    session = database.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    audio_path = session.get("audio_path")
+    if not audio_path or not os.path.exists(audio_path):
+        raise HTTPException(status_code=400, detail="Audio file not found for retry")
+
+    database.update_session(session_id, {
+        "status": "processing",
+        "progress": 5,
+        "progress_message": "Retrying 100% offline intelligence engine...",
+        "error_message": None
+    })
+    background_tasks.add_task(run_offline_background_task, session_id, audio_path)
+    return {"message": "Processing retried", "session_id": session_id, "status": "processing"}
 
 @app.post("/api/sessions/{session_id}/process")
 async def process_session(session_id: str, background_tasks: BackgroundTasks):

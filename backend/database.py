@@ -175,6 +175,21 @@ def delete_session(session_id: str) -> bool:
     conn.close()
     return True
 
+def recover_interrupted_sessions() -> int:
+    """Finds sessions left in 'processing' state (e.g. from an abrupt server restart) and resets them to 'interrupted'."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        UPDATE sessions 
+        SET status = 'interrupted',
+            progress_message = 'Processing was interrupted by a system restart. Tap to retry.'
+        WHERE status = 'processing'
+    """)
+    count = cursor.rowcount
+    conn.commit()
+    conn.close()
+    return count
+
 def get_all_settings() -> Dict[str, str]:
     conn = get_connection()
     cursor = conn.cursor()

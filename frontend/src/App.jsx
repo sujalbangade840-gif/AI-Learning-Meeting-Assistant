@@ -384,6 +384,10 @@ export default function App() {
             message={processingMessage}
             error={processingError}
             onRetry={handleStopRecording}
+            onGoHome={() => {
+              setView('home');
+              loadSessionsList();
+            }}
           />
         )}
 
