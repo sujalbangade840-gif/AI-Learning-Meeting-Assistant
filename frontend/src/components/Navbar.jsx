@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, Settings, Moon, Sun, Download, Smartphone, Film, Mic } from 'lucide-react';
+import { Sparkles, Settings, Moon, Sun, Smartphone, Film, Mic, Radio } from 'lucide-react';
 
 export default function Navbar({
   onOpenSettings,
@@ -42,109 +42,104 @@ export default function Navbar({
         setDeferredPrompt(null);
       }
     } else {
-      alert('To install on Mobile/Desktop:\n\n• Android: Tap browser Menu (⋮) → "Install app" or "Add to Home Screen"\n• iPhone/iPad: Tap Safari Share button (📤) → "Add to Home Screen"\n• Desktop: Click the install icon in the URL bar');
+      alert('To install on Mobile/Desktop:\n\n• Android: Tap browser Menu (⋮) → "Install app" or "Add to Home Screen"\n• iPhone/iPad: Tap Safari Share button → "Add to Home Screen"\n• Desktop: Click the install icon in the browser address bar');
     }
   };
 
   return (
-    <header className="sticky top-0 z-30 w-full bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+    <header className="sticky top-0 z-30 w-full bg-white/95 dark:bg-zinc-900/95 backdrop-blur-sm border-b border-zinc-200 dark:border-zinc-800 transition-colors">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         
         {/* Brand Logo & Name */}
         <div
-          className="flex items-center space-x-3 cursor-pointer"
+          className="flex items-center space-x-3 cursor-pointer select-none"
           onClick={() => onSelectView('home')}
         >
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-brand-500/20">
-            <Sparkles className="w-5 h-5 animate-pulse" />
+          <div className="w-9 h-9 rounded-lg bg-zinc-900 dark:bg-zinc-100 flex items-center justify-center text-white dark:text-zinc-900 shadow-sm">
+            <Radio className="w-4 h-4" />
           </div>
           <div>
-            <div className="flex items-center space-x-1.5">
-              <span className="font-bold text-base sm:text-lg tracking-tight text-slate-900 dark:text-white">
+            <div className="flex items-center space-x-2">
+              <span className="font-bold text-base tracking-tight text-zinc-900 dark:text-zinc-100">
                 OmniScribe
               </span>
-              <span className="text-xs px-1.5 py-0.5 rounded-md bg-brand-100 dark:bg-brand-950/80 text-brand-700 dark:text-brand-300 font-semibold border border-brand-200 dark:border-brand-800">
+              <span className="text-[10px] px-1.5 py-0.5 rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-medium">
                 AI Assistant
               </span>
             </div>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400 hidden sm:block">
-              Intelligent Multilingual Lectures &amp; Meeting Note-taker
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 hidden sm:block">
+              Offline Multilingual Notes &amp; Meeting Intelligence
             </p>
           </div>
         </div>
 
-        {/* Center View Selector Navigation */}
-        <div className="hidden sm:flex items-center space-x-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
+        {/* Center View Switcher */}
+        <div className="flex items-center p-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/60 text-xs font-medium">
           <button
             onClick={() => onSelectView('home')}
-            className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl transition-all ${
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-md transition-all ${
               currentView !== 'video_analyzer'
-                ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs font-semibold'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
             <Mic className="w-3.5 h-3.5" />
-            <span>Live Recording</span>
+            <span>Record &amp; Notes</span>
           </button>
           <button
             onClick={() => onSelectView('video_analyzer')}
-            className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl transition-all ${
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-md transition-all ${
               currentView === 'video_analyzer'
-                ? 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs font-semibold'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
             <Film className="w-3.5 h-3.5" />
-            <span>AI Video Analyzer</span>
+            <span>Video Analyzer</span>
           </button>
         </div>
 
-        {/* Right Action Icons */}
+        {/* Right Actions */}
         <div className="flex items-center space-x-2 sm:space-x-3">
           
-          {/* Status Badge */}
-          <div className="hidden md:flex items-center space-x-1.5 text-xs px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
-            <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-500 animate-ping' : 'bg-amber-500'}`} />
-            <span className="font-medium">{isConnected ? 'AI Ready' : 'Connecting...'}</span>
-          </div>
-
-          {/* Mobile Video Analyzer Link */}
+          {/* Subtle Connection Status pill (click opens settings) */}
           <button
-            onClick={() => onSelectView(currentView === 'video_analyzer' ? 'home' : 'video_analyzer')}
-            className="sm:hidden p-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800"
-            title="Toggle Video Analyzer"
+            onClick={onOpenSettings}
+            className="flex items-center space-x-1.5 text-xs px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700/60 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            title={isConnected ? "Local AI Backend is Connected" : "Backend disconnected (click to configure tunnel URL)"}
           >
-            <Film className="w-4 h-4" />
+            <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+            <span className="font-medium hidden sm:inline">{isConnected ? 'AI Connected' : 'Remote Config'}</span>
           </button>
 
-          {/* Install App Button (When not already standalone) */}
+          {/* Install App Button */}
           {!isStandalone && (
             <button
               onClick={handleInstallClick}
-              className="px-2.5 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 transition-colors flex items-center space-x-1 text-xs font-semibold shadow-sm"
-              title="Install this app on your mobile device or computer"
+              className="hidden md:flex items-center space-x-1 text-xs font-medium px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
+              title="Install app on mobile or desktop"
             >
-              <Smartphone className="w-4 h-4 shrink-0" />
-              <span className="hidden sm:inline">Install App</span>
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>Install</span>
             </button>
           )}
 
           {/* Theme Toggle */}
           <button
             onClick={toggleTheme}
-            className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:border-slate-700 transition-colors"
+            className="p-1.5 rounded-md text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700 transition-colors"
             title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
           >
-            {isDark ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5" />}
+            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
           </button>
 
-          {/* Settings Button */}
+          {/* Settings */}
           <button
             onClick={onOpenSettings}
-            className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:border-slate-700 transition-colors"
-            title="Settings &amp; API Configuration"
+            className="p-1.5 rounded-md text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700 transition-colors"
+            title="Settings &amp; AI Models"
           >
-            <Settings className="w-5 h-5" />
+            <Settings className="w-4 h-4" />
           </button>
         </div>
 

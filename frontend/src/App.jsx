@@ -1,6 +1,5 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import Sidebar from './components/Sidebar';
-import TopHeader from './components/TopHeader';
+import React, { useState, useEffect, useRef } from 'react';
+import Navbar from './components/Navbar';
 import PWAInstallPrompt from './components/PWAInstallPrompt';
 import HomeView from './components/HomeView';
 import RecordingView from './components/RecordingView';
@@ -35,7 +34,6 @@ export default function App() {
   const [videoSessionId, setVideoSessionId] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [loadingSessions, setLoadingSessions] = useState(true);
-  const [activeFilter, setActiveFilter] = useState('all');
 
   // Status & processing
   const [processingProgress, setProcessingProgress] = useState(10);
@@ -48,7 +46,6 @@ export default function App() {
   const [isDark, setIsDark] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isConnected, setIsConnected] = useState(false);
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   const pollIntervalRef = useRef(null);
 
@@ -104,15 +101,6 @@ export default function App() {
       setLoadingSessions(false);
     }
   }
-
-  // Category counts for sidebar badges
-  const categoryCounts = useMemo(() => {
-    return {
-      lecture: sessions.filter(s => s.session_type === 'lecture').length,
-      meeting: sessions.filter(s => s.session_type === 'meeting').length,
-      video: sessions.filter(s => s.analysis_type === 'video' || s.recording_mode === 'video').length,
-    };
-  }, [sessions]);
 
   // Polling for AI Processing Progress
   useEffect(() => {
@@ -339,43 +327,18 @@ export default function App() {
     }
   };
 
-  // Header Title & Subtitle based on active view
-  const { headerTitle, headerSubtitle } = useMemo(() => {
-    switch (view) {
-      case 'video_analyzer':
-        return {
-          headerTitle: 'AI Video Analyzer',
-          headerSubtitle: 'Multimodal video processing & structured notes'
-        };
-      case 'recording':
-        return {
-          headerTitle: 'Live Recording Session',
-          headerSubtitle: `${sessionType} capture in progress`
-        };
-      case 'processing':
-        return {
-          headerTitle: 'AI Processing',
-          headerSubtitle: 'Synthesizing transcription and structured notes'
-        };
-      case 'preview':
-        return {
-          headerTitle: activeSession?.notes?.session_title || 'Session Notes',
-          headerSubtitle: 'Structured document preview & export'
-        };
-      case 'home':
-      default:
-        return {
-          headerTitle: 'Dashboard',
-          headerSubtitle: 'Recordings, screen captures, and video library'
-        };
-    }
-  }, [view, sessionType, activeSession]);
-
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col md:flex-row font-sans selection:bg-zinc-200 dark:selection:bg-zinc-800">
+    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col font-sans selection:bg-zinc-200 dark:selection:bg-zinc-800 transition-colors">
       
-      {/* Sidebar Navigation */}
-      <Sidebar
+      {/* PWA Mobile & Desktop Install Prompt */}
+      <PWAInstallPrompt isDark={isDark} />
+
+      {/* Clean Top Navbar */}
+      <Navbar
+        onOpenSettings={() => setIsSettingsOpen(true)}
+        isDark={isDark}
+        toggleTheme={toggleTheme}
+        isConnected={isConnected}
         currentView={view}
         onSelectView={(targetView) => {
           if (targetView === 'video_analyzer') {
@@ -383,146 +346,76 @@ export default function App() {
           }
           setView(targetView);
         }}
-        activeFilter={activeFilter}
-        onSelectFilter={(filter) => {
-          setActiveFilter(filter);
-          if (view !== 'home') setView('home');
-        }}
-        sessionsCount={sessions.length}
-        categoryCounts={categoryCounts}
-        isConnected={isConnected}
-        isDark={isDark}
-        toggleTheme={toggleTheme}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        onQuickRecord={() => {
-          setView('home');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onQuickScreen={() => {
-          setView('home');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onOpenVideoAnalyzer={() => {
-          setVideoSessionId(null);
-          setView('video_analyzer');
-        }}
-        isOpenMobile={isMobileSidebarOpen}
-        onCloseMobile={() => setIsMobileSidebarOpen(false)}
       />
 
-      {/* Main Content Column */}
-      <div className="flex-1 flex flex-col md:pl-64 min-w-0 min-h-screen">
-        
-        {/* PWA Mobile & Desktop Install Prompt */}
-        <PWAInstallPrompt isDark={isDark} />
-
-        {/* Persistent Top Header */}
-        <TopHeader
-          title={headerTitle}
-          subtitle={headerSubtitle}
-          onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
-          onOpenSettings={() => setIsSettingsOpen(true)}
-          onQuickRecord={() => {
-            setView('home');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          onOpenVideoAnalyzer={() => {
-            setVideoSessionId(null);
-            setView('video_analyzer');
-          }}
-          isConnected={isConnected}
-          isDark={isDark}
-          toggleTheme={toggleTheme}
-          showActions={view !== 'recording' && view !== 'processing'}
-        />
-
-        {/* Backend Connection Alert if Offline */}
-        {!isConnected && (
-          <div className="border-b border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 px-4 py-2 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
-              <span>Local AI Backend disconnected. If accessing via Vercel or remote device, configure your tunnel URL.</span>
-            </div>
-            <button
-              onClick={() => setIsSettingsOpen(true)}
-              className="px-2 py-0.5 rounded border border-amber-300 dark:border-amber-800 bg-white dark:bg-zinc-900 text-amber-900 dark:text-amber-200 font-medium hover:bg-amber-100 dark:hover:bg-zinc-800 transition-colors"
-            >
-              Configure
-            </button>
-          </div>
+      {/* Main Content Area */}
+      <main className="flex-1 w-full pb-12">
+        {view === 'home' && (
+          <HomeView
+            onStartRecording={handleStartRecording}
+            sessions={sessions}
+            onOpenSession={handleOpenSession}
+            onDeleteSession={handleDeleteSession}
+            loadingSessions={loadingSessions}
+            onOpenVideoAnalyzer={() => {
+              setVideoSessionId(null);
+              setView('video_analyzer');
+            }}
+          />
         )}
 
-        {/* View Router */}
-        <main className="flex-1">
-          {view === 'home' && (
-            <HomeView
-              onStartRecording={handleStartRecording}
-              sessions={sessions}
-              onOpenSession={handleOpenSession}
-              onDeleteSession={handleDeleteSession}
-              loadingSessions={loadingSessions}
-              onOpenVideoAnalyzer={() => {
-                setVideoSessionId(null);
-                setView('video_analyzer');
-              }}
-              initialFilter={activeFilter}
-            />
-          )}
+        {view === 'video_analyzer' && (
+          <VideoAnalyzerView
+            initialSessionId={videoSessionId}
+            onBack={() => {
+              setView('home');
+              loadSessionsList();
+            }}
+            onSessionCreated={(newId) => {
+              setVideoSessionId(newId);
+              loadSessionsList();
+            }}
+          />
+        )}
 
-          {view === 'video_analyzer' && (
-            <VideoAnalyzerView
-              initialSessionId={videoSessionId}
-              onBack={() => {
-                setView('home');
-                loadSessionsList();
-              }}
-              onSessionCreated={(newId) => {
-                setVideoSessionId(newId);
-                loadSessionsList();
-              }}
-            />
-          )}
+        {view === 'recording' && (
+          <RecordingView
+            sessionType={sessionType}
+            recordingMode={recordingMode}
+            screenStream={screenStream}
+            options={recordingOptions}
+            onStop={handleStopRecording}
+            onCancel={handleCancelRecording}
+          />
+        )}
 
-          {view === 'recording' && (
-            <RecordingView
-              sessionType={sessionType}
-              recordingMode={recordingMode}
-              screenStream={screenStream}
-              options={recordingOptions}
-              onStop={handleStopRecording}
-              onCancel={handleCancelRecording}
-            />
-          )}
+        {view === 'processing' && (
+          <ProcessingView
+            progress={processingProgress}
+            message={processingMessage}
+            error={processingError}
+            onRetry={handleStopRecording}
+            onGoHome={() => {
+              setView('home');
+              loadSessionsList();
+            }}
+          />
+        )}
 
-          {view === 'processing' && (
-            <ProcessingView
-              progress={processingProgress}
-              message={processingMessage}
-              error={processingError}
-              onRetry={handleStopRecording}
-              onGoHome={() => {
-                setView('home');
-                loadSessionsList();
-              }}
-            />
-          )}
-
-          {view === 'preview' && activeSession && (
-            <NotesPreview
-              session={activeSession}
-              onBack={() => {
-                setView('home');
-                loadSessionsList();
-              }}
-              onGeneratePDF={handleGeneratePDF}
-              onTranslateLanguage={handleTranslateLanguage}
-              isGeneratingPDF={isGeneratingPDF}
-              isTranslating={isTranslating}
-            />
-          )}
-        </main>
-
-      </div>
+        {view === 'preview' && activeSession && (
+          <NotesPreview
+            session={activeSession}
+            onBack={() => {
+              setView('home');
+              loadSessionsList();
+            }}
+            onGeneratePDF={handleGeneratePDF}
+            onTranslateLanguage={handleTranslateLanguage}
+            isGeneratingPDF={isGeneratingPDF}
+            isTranslating={isTranslating}
+          />
+        )}
+      </main>
 
       {/* Settings Modal */}
       <SettingsModal

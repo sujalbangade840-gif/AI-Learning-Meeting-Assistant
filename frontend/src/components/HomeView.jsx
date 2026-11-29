@@ -1,25 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Mic,
   Monitor,
   Film,
   Search,
-  Calendar,
   Clock,
+  Calendar,
   FileText,
   Download,
   Trash2,
-  ChevronRight,
-  Filter,
-  CheckCircle2,
-  Video,
-  BookOpen,
-  Users,
-  Presentation,
-  Plus,
   Play,
-  Layers,
-  Cpu
+  CheckCircle2,
+  ShieldCheck,
+  Video
 } from 'lucide-react';
 import { getPDFDownloadUrl } from '../services/api';
 
@@ -29,385 +22,331 @@ export default function HomeView({
   onOpenSession,
   onDeleteSession,
   loadingSessions,
-  onOpenVideoAnalyzer = () => {},
-  initialFilter = 'all'
+  onOpenVideoAnalyzer = () => {}
 }) {
-  const [consentConfirmed, setConsentConfirmed] = useState(false);
+  const [activeTab, setActiveTab] = useState('audio'); // 'audio' | 'screen' | 'video'
   const [sessionType, setSessionType] = useState('lecture'); // 'lecture' | 'meeting' | 'seminar'
-  const [recordingMode, setRecordingMode] = useState('audio'); // 'audio' | 'screen' | 'screen_audio'
   const [includeMic, setIncludeMic] = useState(true);
   const [includeSystemAudio, setIncludeSystemAudio] = useState(true);
-  
-  // Search and filter
+  const [consentConfirmed, setConsentConfirmed] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeFilter, setActiveFilter] = useState(initialFilter); // 'all' | 'audio' | 'screen' | 'video'
-
-  useEffect(() => {
-    if (initialFilter) {
-      setActiveFilter(initialFilter);
-    }
-  }, [initialFilter]);
 
   const handleStart = () => {
     if (!consentConfirmed) {
-      alert("Please confirm you have permission to record the session before proceeding.");
+      alert("Please confirm you have consent to record this session.");
       return;
     }
+
+    if (activeTab === 'video') {
+      onOpenVideoAnalyzer();
+      return;
+    }
+
+    const recordingMode = activeTab === 'screen'
+      ? (includeMic ? 'screen_audio' : 'screen')
+      : 'audio';
+
     onStartRecording(sessionType, recordingMode, { includeMic, includeSystemAudio });
   };
 
-  // Filtered sessions
-  const filteredSessions = sessions.filter((s) => {
-    // Category / mode filter
-    if (activeFilter === 'audio') {
-      if (s.recording_mode === 'screen' || s.recording_mode === 'screen_audio' || s.analysis_type === 'video') return false;
-    } else if (activeFilter === 'screen') {
-      if (s.recording_mode !== 'screen' && s.recording_mode !== 'screen_audio') return false;
-    } else if (activeFilter === 'video') {
-      if (s.analysis_type !== 'video') return false;
-    } else if (activeFilter === 'lecture') {
-      if (s.session_type !== 'lecture') return false;
-    } else if (activeFilter === 'meeting') {
-      if (s.session_type !== 'meeting') return false;
-    }
-
-    // Search query
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const matchTitle = (s.title || '').toLowerCase().includes(q);
-      const matchType = (s.session_type || '').toLowerCase().includes(q);
-      const matchLang = (s.language_detected || '').toLowerCase().includes(q);
-      return matchTitle || matchType || matchLang;
-    }
-
-    return true;
+  // Filter sessions by search query
+  const filteredSessions = sessions.filter(sess => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    const titleMatch = (sess.title || '').toLowerCase().includes(q);
+    const typeMatch = (sess.session_type || '').toLowerCase().includes(q);
+    const notesMatch = (sess.notes?.session_title || '').toLowerCase().includes(q);
+    return titleMatch || typeMatch || notesMatch;
   });
 
-  const isScreenMode = recordingMode === 'screen' || recordingMode === 'screen_audio';
-
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-8 animate-in fade-in duration-150">
+      
+      {/* Welcome & Simple Capture Console */}
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6 sm:p-8 shadow-xs space-y-6">
+        
+        {/* Header */}
+        <div className="space-y-1">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+            Start a New Session
+          </h1>
+          <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
+            Capture audio, record screens, or analyze video with private offline AI notes.
+          </p>
+        </div>
 
-      {/* 1. Quick Capture Action Panel (Clean, Functional SaaS Panel) */}
-      <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 space-y-4 shadow-2xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-100 dark:border-zinc-800">
-          <div>
-            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              New Recording Session
-            </h2>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Select capture source and session context. 100% locally transcribed and summarized.
-            </p>
-          </div>
+        {/* 3 Simple Mode Tabs */}
+        <div className="grid grid-cols-3 gap-2 p-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/60">
+          <button
+            type="button"
+            onClick={() => setActiveTab('audio')}
+            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-md text-xs sm:text-sm font-medium transition-all ${
+              activeTab === 'audio'
+                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs font-semibold'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+            }`}
+          >
+            <Mic className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
+            <span>Audio Record</span>
+          </button>
 
           <button
-            onClick={onOpenVideoAnalyzer}
-            className="flex items-center space-x-1.5 text-xs text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 font-medium px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 transition-colors w-fit"
+            type="button"
+            onClick={() => setActiveTab('screen')}
+            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-md text-xs sm:text-sm font-medium transition-all ${
+              activeTab === 'screen'
+                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs font-semibold'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+            }`}
           >
-            <Film className="w-3.5 h-3.5" />
-            <span>Have a video file or link? Open Video Analyzer &rarr;</span>
+            <Monitor className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
+            <span>Screen Record</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('video')}
+            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-md text-xs sm:text-sm font-medium transition-all ${
+              activeTab === 'video'
+                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs font-semibold'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+            }`}
+          >
+            <Film className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
+            <span>Video Analyzer</span>
           </button>
         </div>
 
-        {/* Configuration Row */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-          
-          {/* Mode Selector */}
-          <div className="md:col-span-5 space-y-1.5">
-            <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider">
-              Capture Source
-            </label>
-            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-lg bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700/60 text-xs">
-              <button
-                type="button"
-                onClick={() => {
-                  setRecordingMode('audio');
-                  setIncludeMic(true);
-                }}
-                className={`flex items-center justify-center space-x-1.5 py-1.5 rounded-md font-medium transition-colors ${
-                  recordingMode === 'audio'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 font-semibold shadow-2xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                }`}
-              >
-                <Mic className="w-3.5 h-3.5" />
-                <span>Microphone</span>
-              </button>
-              
-              <button
-                type="button"
-                onClick={() => {
-                  setRecordingMode('screen');
-                  setIncludeMic(false);
-                  setIncludeSystemAudio(true);
-                }}
-                className={`flex items-center justify-center space-x-1.5 py-1.5 rounded-md font-medium transition-colors ${
-                  recordingMode === 'screen'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 font-semibold shadow-2xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                }`}
-              >
-                <Monitor className="w-3.5 h-3.5" />
-                <span>Screen Only</span>
-              </button>
+        {/* Options for Selected Mode */}
+        {activeTab !== 'video' ? (
+          <div className="space-y-4 pt-1">
+            
+            {/* Session Context Selector */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                Session Type
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: 'lecture', label: 'College Lecture' },
+                  { id: 'meeting', label: 'Team Meeting' },
+                  { id: 'seminar', label: 'Webinar / Seminar' }
+                ].map(type => (
+                  <button
+                    key={type.id}
+                    type="button"
+                    onClick={() => setSessionType(type.id)}
+                    className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+                      sessionType === type.id
+                        ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
+                        : 'border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700'
+                    }`}
+                  >
+                    {type.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
+            {/* Screen Recording Specific Audio Checkboxes */}
+            {activeTab === 'screen' && (
+              <div className="flex flex-wrap gap-4 pt-1 text-xs text-zinc-700 dark:text-zinc-300">
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={includeMic}
+                    onChange={(e) => setIncludeMic(e.target.checked)}
+                    className="rounded border-zinc-300 dark:border-zinc-700 text-zinc-900 focus:ring-0"
+                  />
+                  <span>Include Microphone Voice</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={includeSystemAudio}
+                    onChange={(e) => setIncludeSystemAudio(e.target.checked)}
+                    className="rounded border-zinc-300 dark:border-zinc-700 text-zinc-900 focus:ring-0"
+                  />
+                  <span>Include System Audio (Tab / App sound)</span>
+                </label>
+              </div>
+            )}
+
+            {/* Consent confirmation */}
+            <div className="flex items-center gap-2 pt-2 text-xs text-zinc-600 dark:text-zinc-400">
+              <input
+                type="checkbox"
+                id="consentCheck"
+                checked={consentConfirmed}
+                onChange={(e) => setConsentConfirmed(e.target.checked)}
+                className="rounded border-zinc-300 dark:border-zinc-700 text-zinc-900 focus:ring-0 cursor-pointer"
+              />
+              <label htmlFor="consentCheck" className="cursor-pointer select-none">
+                I have consent to record this session (GDPR &amp; privacy compliant).
+              </label>
+            </div>
+
+            {/* Primary Action Button */}
+            <div className="pt-2">
               <button
                 type="button"
-                onClick={() => {
-                  setRecordingMode('screen_audio');
-                  setIncludeMic(true);
-                  setIncludeSystemAudio(true);
-                }}
-                className={`flex items-center justify-center space-x-1.5 py-1.5 rounded-md font-medium transition-colors ${
-                  recordingMode === 'screen_audio'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 font-semibold shadow-2xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                }`}
+                onClick={handleStart}
+                className="w-full sm:w-auto px-8 py-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-zinc-200 text-white dark:text-zinc-900 font-semibold text-sm transition-colors flex items-center justify-center gap-2 shadow-xs"
               >
-                <Layers className="w-3.5 h-3.5" />
-                <span>Screen + Mic</span>
+                {activeTab === 'screen' ? <Monitor className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                <span>
+                  {activeTab === 'screen' ? 'Start Screen Recording' : 'Start Audio Recording'}
+                </span>
               </button>
             </div>
-          </div>
 
-          {/* Session Type */}
-          <div className="md:col-span-4 space-y-1.5">
-            <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider">
-              Context &amp; Intelligence Mode
-            </label>
-            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-lg bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700/60 text-xs">
-              {[
-                { id: 'lecture', label: 'Lecture' },
-                { id: 'meeting', label: 'Meeting' },
-                { id: 'seminar', label: 'Seminar' }
-              ].map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setSessionType(t.id)}
-                  className={`py-1.5 rounded-md font-medium transition-colors text-center ${
-                    sessionType === t.id
-                      ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 font-semibold shadow-2xs'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
           </div>
-
-          {/* Start Button */}
-          <div className="md:col-span-3">
+        ) : (
+          /* Video Analyzer Quick Card */
+          <div className="p-4 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/40 space-y-3">
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+              Upload a recorded video (MP4, MKV, WebM) or paste a public video URL to extract keyframes, sync audio transcripts, and generate structured notes.
+            </p>
             <button
-              onClick={handleStart}
-              className="w-full h-9 flex items-center justify-center space-x-2 px-4 rounded-lg bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 text-xs font-semibold shadow-xs transition-colors"
+              type="button"
+              onClick={onOpenVideoAnalyzer}
+              className="px-5 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-zinc-200 text-white dark:text-zinc-900 font-semibold text-xs transition-colors flex items-center gap-2"
             >
-              {isScreenMode ? (
-                <Monitor className="w-4 h-4" />
-              ) : (
-                <Mic className="w-4 h-4" />
-              )}
-              <span>Start Recording</span>
+              <Film className="w-3.5 h-3.5" />
+              <span>Open Video Analyzer</span>
             </button>
           </div>
+        )}
 
-        </div>
+      </div>
 
-        {/* Consent & Options Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-zinc-500 dark:text-zinc-400">
-          <label className="flex items-center space-x-2 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={consentConfirmed}
-              onChange={(e) => setConsentConfirmed(e.target.checked)}
-              className="w-3.5 h-3.5 rounded border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:ring-0"
-            />
-            <span>I confirm I have permission to record all attendees and audio in this session</span>
-          </label>
-
-          {isScreenMode && (
-            <div className="flex items-center space-x-4 text-[11px]">
-              <label className="flex items-center space-x-1.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={includeMic}
-                  onChange={(e) => setIncludeMic(e.target.checked)}
-                  className="w-3.5 h-3.5 rounded border-zinc-300 dark:border-zinc-700 text-zinc-900"
-                />
-                <span>Include Microphone</span>
-              </label>
-              <label className="flex items-center space-x-1.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={includeSystemAudio}
-                  onChange={(e) => setIncludeSystemAudio(e.target.checked)}
-                  className="w-3.5 h-3.5 rounded border-zinc-300 dark:border-zinc-700 text-zinc-900"
-                />
-                <span>Include System Meeting Audio</span>
-              </label>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* 2. Sessions Library Section */}
-      <section className="space-y-3">
+      {/* Recent Sessions Section */}
+      <div className="space-y-4">
         
-        {/* Table Controls (Search & Tab Filters) */}
+        {/* Title and Search */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          
-          {/* Tab Filter */}
-          <div className="inline-flex p-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium">
-            {[
-              { id: 'all', label: 'All Sessions' },
-              { id: 'audio', label: 'Audio' },
-              { id: 'screen', label: 'Screen' },
-              { id: 'video', label: 'Video Analyzer' }
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveFilter(tab.id)}
-                className={`px-3 py-1 rounded-md transition-colors ${
-                  activeFilter === tab.id
-                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold shadow-2xs'
-                    : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+          <div className="flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100">
+              Recent Sessions
+            </h2>
+            <span className="text-xs px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-medium">
+              {sessions.length}
+            </span>
           </div>
 
-          {/* Search Input */}
-          <div className="relative w-full sm:w-64">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-zinc-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search sessions..."
-              className="w-full pl-8.5 pr-3 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600"
-            />
-          </div>
-
-        </div>
-
-        {/* Sessions Table Container */}
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden shadow-2xs">
-          
-          {loadingSessions ? (
-            <div className="p-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
-              Loading sessions...
-            </div>
-          ) : filteredSessions.length === 0 ? (
-            <div className="p-12 text-center space-y-2">
-              <div className="w-9 h-9 mx-auto rounded-lg bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500">
-                <FileText className="w-4 h-4" />
-              </div>
-              <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                {searchQuery ? 'No matching sessions found' : 'No sessions recorded yet'}
-              </p>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto">
-                {searchQuery
-                  ? 'Try adjusting your search query or clear the filter.'
-                  : 'Start your first audio or screen recording session above to synthesize notes.'}
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
-              {filteredSessions.map((sess) => {
-                const durationMin = Math.round((sess.duration_seconds || 0) / 60);
-                const isVideo = sess.analysis_type === 'video';
-                const isScreen = sess.recording_mode === 'screen' || sess.recording_mode === 'screen_audio';
-                const dateStr = sess.created_at
-                  ? new Date(sess.created_at).toLocaleDateString(undefined, {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric'
-                    })
-                  : 'Recent';
-
-                return (
-                  <div
-                    key={sess.id}
-                    onClick={() => onOpenSession(sess.id)}
-                    className="group px-4 sm:px-5 py-3 hover:bg-zinc-50/80 dark:hover:bg-zinc-800/40 transition-colors cursor-pointer flex items-center justify-between gap-4"
-                  >
-                    {/* Left: Icon & Title */}
-                    <div className="flex items-center space-x-3 min-w-0 flex-1">
-                      <div className="w-8 h-8 rounded-md bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 shrink-0">
-                        {isVideo ? (
-                          <Film className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
-                        ) : isScreen ? (
-                          <Monitor className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
-                        ) : (
-                          <Mic className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
-                        )}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center space-x-2">
-                          <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate group-hover:text-zinc-950 dark:group-hover:text-white">
-                            {sess.title || 'Untitled Session'}
-                          </h3>
-                          <span className="text-[10px] font-medium px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 capitalize shrink-0">
-                            {sess.session_type || 'General'}
-                          </span>
-                        </div>
-                        <div className="flex items-center space-x-3 text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                          <span>{dateStr}</span>
-                          <span>&bull;</span>
-                          <span>{durationMin > 0 ? `${durationMin} min` : `${Math.round(sess.duration_seconds || 0)}s`}</span>
-                          {sess.language_detected && (
-                            <>
-                              <span>&bull;</span>
-                              <span>{sess.language_detected}</span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Right: Actions */}
-                    <div
-                      className="flex items-center space-x-2 shrink-0"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {sess.pdf_path && (
-                        <a
-                          href={getPDFDownloadUrl(sess.id)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="p-1.5 rounded text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                          title="Download PDF"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                        </a>
-                      )}
-                      
-                      <button
-                        onClick={() => {
-                          if (confirm('Delete this session permanently?')) {
-                            onDeleteSession(sess.id);
-                          }
-                        }}
-                        className="p-1.5 rounded text-zinc-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                        title="Delete session"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-
-                      <ChevronRight className="w-4 h-4 text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 transition-colors" />
-                    </div>
-                  </div>
-                );
-              })}
+          {/* Search Bar */}
+          {sessions.length > 0 && (
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search sessions..."
+                className="w-full text-xs pl-8 pr-3 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400"
+              />
             </div>
           )}
-
         </div>
-      </section>
+
+        {/* Sessions List */}
+        {loadingSessions ? (
+          <div className="text-center py-12 text-xs text-zinc-500">
+            Loading sessions...
+          </div>
+        ) : filteredSessions.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 p-8 text-center space-y-2 bg-white/50 dark:bg-zinc-900/50">
+            <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              No sessions found
+            </p>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto">
+              {searchQuery ? 'No recordings matched your search.' : 'Start your first audio or screen recording above to generate notes.'}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {filteredSessions.map((sess) => {
+              const isVideo = sess.analysis_type === 'video' || sess.recording_mode === 'video';
+              const isScreen = sess.recording_mode === 'screen' || sess.recording_mode === 'screen_audio';
+              const durationMin = Math.round((sess.duration_seconds || 0) / 60);
+              const formattedDate = sess.created_at
+                ? new Date(sess.created_at).toLocaleDateString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                  })
+                : 'Recent';
+
+              return (
+                <div
+                  key={sess.id}
+                  className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 rounded-lg p-4 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+                >
+                  {/* Left: Info */}
+                  <div
+                    onClick={() => onOpenSession(sess.id)}
+                    className="flex-1 cursor-pointer space-y-1"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
+                        {isVideo ? 'Video' : isScreen ? 'Screen' : (sess.session_type || 'Lecture')}
+                      </span>
+                      <span className="text-xs text-zinc-400 flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        {durationMin > 0 ? `${durationMin} mins` : `${Math.round(sess.duration_seconds || 0)}s`}
+                      </span>
+                      <span className="text-xs text-zinc-400">&bull;</span>
+                      <span className="text-xs text-zinc-400">{formattedDate}</span>
+                    </div>
+
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors">
+                      {sess.notes?.session_title || sess.title || 'Untitled Session'}
+                    </h3>
+                  </div>
+
+                  {/* Right: Actions */}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      onClick={() => onOpenSession(sess.id)}
+                      className="px-3 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-colors flex items-center gap-1.5"
+                    >
+                      <Play className="w-3 h-3 text-zinc-500" />
+                      <span>Open Notes</span>
+                    </button>
+
+                    {sess.pdf_path && (
+                      <a
+                        href={getPDFDownloadUrl(sess.id)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="p-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 transition-colors"
+                        title="Download PDF"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (confirm('Delete this session permanently?')) {
+                          onDeleteSession(sess.id);
+                        }
+                      }}
+                      className="p-1.5 rounded-md border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-rose-600 transition-colors"
+                      title="Delete session"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+      </div>
 
     </div>
   );
