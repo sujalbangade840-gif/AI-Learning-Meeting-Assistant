@@ -51,13 +51,14 @@ os.makedirs(RECORDINGS_DIR, exist_ok=True)
 os.makedirs(PDFS_DIR, exist_ok=True)
 
 SAFE_UUID_REGEX = re.compile(r"^[a-zA-Z0-9_\-]+$")
-ALLOWED_AUDIO_EXTS = {"webm", "wav", "mp3", "ogg", "m4a", "flac"}
+ALLOWED_AUDIO_EXTS = {"webm", "mp4", "mkv", "wav", "mp3", "ogg", "m4a", "flac"}
 MAX_AUDIO_SIZE_BYTES = 500 * 1024 * 1024 # 500 MB max total
 MAX_CHUNK_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB max per streaming chunk
 
 class SessionCreate(BaseModel):
     title: Optional[str] = "New Recording"
     session_type: Optional[str] = "general"
+    recording_mode: Optional[str] = "audio" # "audio", "screen", "screen_audio"
 
 class SettingsUpdate(BaseModel):
     ai_mode: Optional[str] = "offline" # "offline" or "cloud"
@@ -146,6 +147,8 @@ def get_session(session_id: str):
 @app.post("/api/sessions")
 def create_session(payload: SessionCreate):
     session_id = str(uuid.uuid4())
+    rec_mode = payload.recording_mode or "audio"
+    has_vid = 1 if rec_mode in ("screen", "screen_audio") else 0
     session_data = {
         "id": session_id,
         "title": payload.title or f"Recording {datetime.now().strftime('%Y-%m-%d %H:%M')}",
@@ -153,7 +156,9 @@ def create_session(payload: SessionCreate):
         "created_at": datetime.now().isoformat(),
         "status": "recording",
         "progress": 0,
-        "progress_message": "Ready to record"
+        "progress_message": "Ready to record",
+        "recording_mode": rec_mode,
+        "has_video": has_vid
     }
     created = database.create_session(session_data)
     return created
@@ -185,21 +190,38 @@ async def upload_audio(
     with open(audio_path, "wb") as buffer:
         buffer.write(content)
 
+    is_video = ext in {"webm", "mp4", "mkv"} and session.get("recording_mode") in ("screen", "screen_audio")
     database.update_session(session_id, {
         "audio_path": audio_path,
+        "video_path": audio_path if is_video else None,
+        "has_video": 1 if is_video else 0,
         "audio_format": ext,
         "duration_seconds": duration_seconds,
+        "file_size": len(content),
         "status": "recorded",
         "progress": 0,
-        "progress_message": "Audio safely saved locally on USB drive."
+        "progress_message": "Media safely saved locally."
     })
 
     return {
-        "message": "Audio saved successfully",
+        "message": "Media saved successfully",
         "session_id": session_id,
         "file_size": len(content),
-        "duration_seconds": duration_seconds
+        "duration_seconds": duration_seconds,
+        "has_video": is_video
     }
+
+@app.get("/api/sessions/{session_id}/video")
+def get_session_video(session_id: str):
+    if not SAFE_UUID_REGEX.match(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID")
+    session = database.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    video_path = session.get("video_path") or session.get("audio_path")
+    if not video_path or not os.path.exists(video_path):
+        raise HTTPException(status_code=404, detail="Video recording not found")
+    return FileResponse(video_path, media_type="video/webm")
 
 @app.post("/api/sessions/{session_id}/audio-chunk")
 async def upload_audio_chunk(

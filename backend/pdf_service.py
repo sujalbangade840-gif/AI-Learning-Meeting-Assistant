@@ -199,6 +199,73 @@ def generate_session_pdf(session_id: str) -> str:
         elements.append(Paragraph(clean_text(summary), body_style))
         elements.append(Spacer(1, 12))
 
+    # 2b. Discussion Points (If Meeting)
+    disc_points = notes.get("discussion_points")
+    if disc_points and isinstance(disc_points, list):
+        elements.append(Paragraph("Discussion Points", subtitle_style))
+        elements.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor("#0284C7"), spaceAfter=6))
+        for i, pt in enumerate(disc_points, 1):
+            elements.append(Paragraph(f"<b>{i}.</b> {clean_text(pt)}", bullet_style))
+        elements.append(Spacer(1, 10))
+
+    # 2c. Team Responsibilities (If Meeting)
+    responsibilities = notes.get("responsibilities")
+    if responsibilities and isinstance(responsibilities, list):
+        elements.append(Paragraph("Responsibilities &amp; Roles", subtitle_style))
+        elements.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor("#0D9488"), spaceAfter=6))
+        resp_rows = [[Paragraph("<b>Person</b>", body_style), Paragraph("<b>Responsibility</b>", body_style)]]
+        for r in responsibilities:
+            if isinstance(r, dict):
+                resp_rows.append([
+                    Paragraph(f"• <b>{clean_text(r.get('person', ''))}</b>", body_style),
+                    Paragraph(clean_text(r.get("responsibility", "")), body_style)
+                ])
+        resp_table = Table(resp_rows, colWidths=[180, 320])
+        resp_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#E2E8F0")),
+            ('BOX', (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+            ('INNERGRID', (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
+            ('TOPPADDING', (0, 0), (-1, -1), 4),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+            ('LEFTPADDING', (0, 0), (-1, -1), 6),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+        ]))
+        elements.append(resp_table)
+        elements.append(Spacer(1, 10))
+
+    # 2d. Deadlines & Next Meeting Schedule
+    deadlines = notes.get("deadlines")
+    next_meet = notes.get("next_meeting")
+    if deadlines or next_meet:
+        schedule_rows = []
+        if deadlines and isinstance(deadlines, list):
+            for d in deadlines:
+                if isinstance(d, dict):
+                    schedule_rows.append([
+                        Paragraph(f"<b>Deadline ({clean_text(d.get('item', 'Task'))}):</b>", body_style),
+                        Paragraph(f"<font color='#DC2626'><b>{clean_text(d.get('deadline', ''))}</b></font>", body_style)
+                    ])
+        if next_meet and next_meet.lower() != "none discussed":
+            schedule_rows.append([
+                Paragraph("<b>Next Meeting Scheduled:</b>", body_style),
+                Paragraph(f"<font color='#2563EB'><b>{clean_text(next_meet)}</b></font>", body_style)
+            ])
+        if schedule_rows:
+            elements.append(Paragraph("Timeline &amp; Schedule", subtitle_style))
+            elements.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor("#EA580C"), spaceAfter=6))
+            sched_table = Table(schedule_rows, colWidths=[200, 300])
+            sched_table.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor("#FFF7ED")),
+                ('BOX', (0, 0), (-1, -1), 0.5, colors.HexColor("#FDBA74")),
+                ('INNERGRID', (0, 0), (-1, -1), 0.5, colors.HexColor("#FED7AA")),
+                ('TOPPADDING', (0, 0), (-1, -1), 4),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+                ('LEFTPADDING', (0, 0), (-1, -1), 8),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 8),
+            ]))
+            elements.append(sched_table)
+            elements.append(Spacer(1, 10))
+
     # 3. Meeting Highlights: Action Items & Decisions (If Meeting)
     action_items = notes.get("meeting_action_items")
     decisions = notes.get("meeting_decisions")

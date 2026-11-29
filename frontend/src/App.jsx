@@ -6,6 +6,7 @@ import ProcessingView from './components/ProcessingView';
 import NotesPreview from './components/NotesPreview';
 import SettingsModal from './components/SettingsModal';
 import { audioRecorder } from './services/audioRecorder';
+import { screenRecorder } from './services/screenRecorder';
 import {
   fetchHealth,
   listSessions,
@@ -25,6 +26,9 @@ export default function App() {
   const [activeSessionId, setActiveSessionId] = useState(null);
   const [activeSession, setActiveSession] = useState(null);
   const [sessionType, setSessionType] = useState('lecture');
+  const [recordingMode, setRecordingMode] = useState('audio'); // 'audio' | 'screen' | 'screen_audio'
+  const [recordingOptions, setRecordingOptions] = useState({});
+  const [screenStream, setScreenStream] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [loadingSessions, setLoadingSessions] = useState(true);
 
@@ -130,28 +134,65 @@ export default function App() {
     };
   }, [view, activeSessionId]);
 
-  // Start Recording Handler
-  const handleStartRecording = async (type) => {
+  // Start Recording Handler (Audio or Screen)
+  const handleStartRecording = async (type, mode = 'audio', options = {}) => {
     try {
       setSessionType(type);
+      setRecordingMode(mode);
+      setRecordingOptions(options);
+
+      const isScreen = mode === 'screen' || mode === 'screen_audio';
+      const titlePrefix = isScreen ? 'Screen Recording' : (type.charAt(0).toUpperCase() + type.slice(1));
+      
+      let streamToPreview = null;
+
+      if (isScreen) {
+        // Start screen capture first so if user cancels, no session is created
+        const screenRes = await screenRecorder.startScreenRecording({
+          sessionId: 'pending',
+          includeMic: options.includeMic,
+          includeSystemAudio: options.includeSystemAudio,
+          onStopSharingCallback: () => {
+            handleStopRecording();
+          }
+        });
+
+        if (screenRes.cancelled) {
+          return;
+        }
+
+        streamToPreview = screenRes.stream;
+        setScreenStream(streamToPreview);
+      }
+
       const newSession = await createSession(
-        `${type.charAt(0).toUpperCase() + type.slice(1)} - ${new Date().toLocaleDateString()}`,
-        type
+        `${titlePrefix} - ${new Date().toLocaleDateString()}`,
+        type,
+        mode
       );
+
       setActiveSessionId(newSession.id);
       setActiveSession(newSession);
 
-      // Start client audio recording
-      await audioRecorder.startRecording(newSession.id, (chunkIndex, chunkBlob) => {
-        // Stream chunks to backend
-        uploadAudioChunk(newSession.id, chunkIndex, chunkBlob).catch((err) => {
-          console.warn('Chunk upload failed (will retry with final blob)', err);
+      if (isScreen) {
+        // Wire up chunk streaming for screen recorder
+        screenRecorder.onChunkRecorded = (chunkIndex, chunkBlob) => {
+          uploadAudioChunk(newSession.id, chunkIndex, chunkBlob).catch((err) => {
+            console.warn('Screen chunk upload error (retained in buffer):', err);
+          });
+        };
+      } else {
+        // Start client microphone audio recording
+        await audioRecorder.startRecording(newSession.id, (chunkIndex, chunkBlob) => {
+          uploadAudioChunk(newSession.id, chunkIndex, chunkBlob).catch((err) => {
+            console.warn('Audio chunk upload error (retained in buffer):', err);
+          });
         });
-      });
+      }
 
       setView('recording');
     } catch (err) {
-      alert('Could not start recording. Please verify microphone permission. ' + err.message);
+      alert('Could not start recording: ' + err.message);
     }
   };
 
@@ -159,21 +200,37 @@ export default function App() {
   const handleStopRecording = async () => {
     setView('processing');
     setProcessingProgress(15);
-    setProcessingMessage('Finalizing audio stream and saving recording safely...');
+    setProcessingMessage('Finalizing media stream and saving recording safely...');
     setProcessingError(null);
 
+    const isScreen = recordingMode === 'screen' || recordingMode === 'screen_audio';
+
     try {
-      const { blob, duration } = await audioRecorder.stopRecording();
-      if (!blob || blob.size === 0) {
-        throw new Error('Recorded audio was empty. Please check your microphone.');
+      let finalBlob = null;
+      let duration = 0;
+
+      if (isScreen) {
+        const res = await screenRecorder.stopRecording();
+        finalBlob = res.blob;
+        duration = res.duration;
+      } else {
+        const res = await audioRecorder.stopRecording();
+        finalBlob = res.blob;
+        duration = res.duration;
       }
 
-      setProcessingProgress(30);
-      setProcessingMessage('Uploading full recording to AI engine...');
-      await uploadAudio(activeSessionId, blob, duration);
+      setScreenStream(null);
 
-      setProcessingProgress(45);
-      setProcessingMessage('AI is analyzing multilingual speech (English / Hindi / Marathi / Hinglish)...');
+      if (!finalBlob || finalBlob.size === 0) {
+        throw new Error('Recorded media stream was empty. Please verify microphone/screen access.');
+      }
+
+      setProcessingProgress(35);
+      setProcessingMessage(isScreen ? 'Uploading screen video & extracting audio...' : 'Uploading audio to AI engine...');
+      await uploadAudio(activeSessionId, finalBlob, duration);
+
+      setProcessingProgress(50);
+      setProcessingMessage('AI is analyzing discussion (Multilingual Speech & Meeting Intelligence)...');
       await startAIProcessing(activeSessionId);
     } catch (err) {
       setProcessingError(err.message);
@@ -182,7 +239,12 @@ export default function App() {
 
   // Cancel Recording Handler
   const handleCancelRecording = async () => {
-    await audioRecorder.stopRecording();
+    if (recordingMode === 'screen' || recordingMode === 'screen_audio') {
+      await screenRecorder.stopRecording();
+    } else {
+      await audioRecorder.stopRecording();
+    }
+    setScreenStream(null);
     if (activeSessionId) {
       await deleteSession(activeSessionId).catch(() => {});
     }
@@ -304,6 +366,9 @@ export default function App() {
         {view === 'recording' && (
           <RecordingView
             sessionType={sessionType}
+            recordingMode={recordingMode}
+            screenStream={screenStream}
+            options={recordingOptions}
             onStop={handleStopRecording}
             onCancel={handleCancelRecording}
           />

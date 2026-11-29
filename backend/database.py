@@ -32,10 +32,27 @@ def init_db():
         notes_json TEXT,
         output_language TEXT DEFAULT 'original',
         pdf_path TEXT,
-        error_message TEXT
+        error_message TEXT,
+        recording_mode TEXT DEFAULT 'audio',
+        has_video INTEGER DEFAULT 0,
+        video_path TEXT,
+        file_size INTEGER DEFAULT 0
     )
     """)
+
+    # Safe column migrations for existing databases
+    cursor.execute("PRAGMA table_info(sessions)")
+    existing_cols = {row[1] for row in cursor.fetchall()}
     
+    if "recording_mode" not in existing_cols:
+        cursor.execute("ALTER TABLE sessions ADD COLUMN recording_mode TEXT DEFAULT 'audio'")
+    if "has_video" not in existing_cols:
+        cursor.execute("ALTER TABLE sessions ADD COLUMN has_video INTEGER DEFAULT 0")
+    if "video_path" not in existing_cols:
+        cursor.execute("ALTER TABLE sessions ADD COLUMN video_path TEXT")
+    if "file_size" not in existing_cols:
+        cursor.execute("ALTER TABLE sessions ADD COLUMN file_size INTEGER DEFAULT 0")
+
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS settings (
         key TEXT PRIMARY KEY,
@@ -52,8 +69,9 @@ def create_session(session_data: Dict[str, Any]) -> Dict[str, Any]:
     INSERT INTO sessions (
         id, title, session_type, created_at, duration_seconds,
         status, progress, progress_message, audio_path, audio_format,
-        language_detected, output_language
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        language_detected, output_language, recording_mode, has_video,
+        video_path, file_size
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         session_data["id"],
         session_data.get("title", "New Recording"),
@@ -66,7 +84,11 @@ def create_session(session_data: Dict[str, Any]) -> Dict[str, Any]:
         session_data.get("audio_path"),
         session_data.get("audio_format", "webm"),
         session_data.get("language_detected", "Auto"),
-        session_data.get("output_language", "original")
+        session_data.get("output_language", "original"),
+        session_data.get("recording_mode", "audio"),
+        session_data.get("has_video", 0),
+        session_data.get("video_path"),
+        session_data.get("file_size", 0)
     ))
     conn.commit()
     conn.close()
@@ -93,7 +115,7 @@ def get_session(session_id: str) -> Optional[Dict[str, Any]]:
 def list_sessions() -> List[Dict[str, Any]]:
     conn = get_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, title, session_type, created_at, duration_seconds, status, progress, language_detected, pdf_path FROM sessions ORDER BY created_at DESC")
+    cursor.execute("SELECT id, title, session_type, created_at, duration_seconds, status, progress, language_detected, pdf_path, recording_mode, has_video, file_size FROM sessions ORDER BY created_at DESC")
     rows = cursor.fetchall()
     conn.close()
     return [dict(r) for r in rows]
@@ -102,7 +124,8 @@ ALLOWED_UPDATE_COLUMNS = {
     "title", "session_type", "created_at", "duration_seconds",
     "status", "progress", "progress_message", "audio_path",
     "audio_format", "transcript", "language_detected", "notes_json",
-    "output_language", "pdf_path", "error_message"
+    "output_language", "pdf_path", "error_message",
+    "recording_mode", "has_video", "video_path", "file_size"
 }
 
 def update_session(session_id: str, updates: Dict[str, Any]):
@@ -133,6 +156,11 @@ def delete_session(session_id: str) -> bool:
     if session.get("audio_path") and os.path.exists(session["audio_path"]):
         try:
             os.remove(session["audio_path"])
+        except Exception:
+            pass
+    if session.get("video_path") and os.path.exists(session["video_path"]) and session.get("video_path") != session.get("audio_path"):
+        try:
+            os.remove(session["video_path"])
         except Exception:
             pass
     if session.get("pdf_path") and os.path.exists(session["pdf_path"]):

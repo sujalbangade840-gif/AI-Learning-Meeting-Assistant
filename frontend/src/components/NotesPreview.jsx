@@ -18,10 +18,11 @@ import {
   Download,
   Share2,
   FileText,
-  Loader2
+  Loader2,
+  Video
 } from 'lucide-react';
 import DiagramRenderer from './DiagramRenderer';
-import { getPDFDownloadUrl } from '../services/api';
+import { getPDFDownloadUrl, getVideoStreamUrl } from '../services/api';
 
 export default function NotesPreview({
   session,
@@ -140,6 +141,21 @@ export default function NotesPreview({
         )}
       </div>
 
+      {/* Screen Video Recording Player */}
+      {session?.has_video ? (
+        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-lg space-y-3">
+          <div className="flex items-center space-x-2 text-xs font-bold text-slate-200">
+            <Video className="w-4 h-4 text-brand-400" />
+            <span>Recorded Meeting / Screen Video Playback</span>
+          </div>
+          <video
+            controls
+            src={getVideoStreamUrl(session.id)}
+            className="w-full max-h-[420px] rounded-2xl bg-black object-contain border border-slate-800 shadow-inner"
+          />
+        </div>
+      ) : null}
+
       {/* Tab Navigation for Filtered Section Review */}
       <div className="flex items-center space-x-1.5 overflow-x-auto pb-1 text-xs font-semibold border-b border-slate-200 dark:border-slate-800">
         <button
@@ -229,13 +245,67 @@ export default function NotesPreview({
 
       {/* Meeting Action Items & Decisions */}
       {(activeTab === 'all' || activeTab === 'summary') && isMeeting && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-4">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-5">
           <div className="flex items-center space-x-2 text-emerald-600 dark:text-emerald-400">
             <Users className="w-5 h-5" />
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              Meeting Decisions &amp; Action Items
+              Meeting Intelligence &amp; Overview
             </h2>
           </div>
+
+          {/* Discussion Points */}
+          {notes?.discussion_points?.length > 0 && (
+            <div className="p-4 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/60 space-y-2">
+              <h3 className="text-xs font-bold text-sky-800 dark:text-sky-300 uppercase tracking-wider">
+                Key Discussion Points
+              </h3>
+              <ol className="list-decimal list-inside space-y-1.5 text-xs sm:text-sm text-sky-950 dark:text-sky-200">
+                {notes.discussion_points.map((pt, i) => (
+                  <li key={i} className="leading-relaxed font-medium">{pt}</li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          {/* Assigned Responsibilities */}
+          {notes?.responsibilities?.length > 0 && (
+            <div className="p-4 rounded-2xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800/60 space-y-2.5">
+              <h3 className="text-xs font-bold text-teal-800 dark:text-teal-300 uppercase tracking-wider">
+                Assigned Team Responsibilities
+              </h3>
+              <div className="grid sm:grid-cols-2 gap-2 text-xs">
+                {notes.responsibilities.map((r, i) => (
+                  <div key={i} className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-teal-200 dark:border-teal-900/60 shadow-xs">
+                    <span className="font-bold text-teal-700 dark:text-teal-400 text-sm block">{r.person}</span>
+                    <span className="text-slate-700 dark:text-slate-300 font-medium">{r.responsibility}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Deadlines & Next Meeting Schedule */}
+          {(notes?.deadlines?.length > 0 || (notes?.next_meeting && notes.next_meeting.toLowerCase() !== 'none discussed')) && (
+            <div className="p-4 rounded-2xl bg-orange-50 dark:bg-orange-950/40 border border-orange-200 dark:border-orange-800/60 space-y-2">
+              <h3 className="text-xs font-bold text-orange-800 dark:text-orange-300 uppercase tracking-wider">
+                Timeline &amp; Schedule
+              </h3>
+              <div className="space-y-1.5 text-xs sm:text-sm text-orange-950 dark:text-orange-200">
+                {notes?.deadlines?.map((d, i) => (
+                  <div key={i} className="flex items-center space-x-2">
+                    <span className="font-bold">Deadline ({d.item}):</span>
+                    <span className="px-2 py-0.5 rounded-md bg-orange-100 dark:bg-orange-900/80 font-bold text-rose-600 dark:text-rose-400">{d.deadline}</span>
+                  </div>
+                ))}
+                {notes?.next_meeting && notes.next_meeting.toLowerCase() !== 'none discussed' && (
+                  <div className="flex items-center space-x-2">
+                    <span className="font-bold">Next Meeting:</span>
+                    <span className="px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/80 font-bold text-blue-700 dark:text-blue-300">{notes.next_meeting}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Decisions */}
           {notes?.meeting_decisions?.length > 0 && (

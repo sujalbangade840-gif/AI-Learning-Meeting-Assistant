@@ -66,11 +66,15 @@ export async function getSession(sessionId) {
   return res.json();
 }
 
-export async function createSession(title = 'New Recording', sessionType = 'general') {
+export async function createSession(title = 'New Recording', sessionType = 'general', recordingMode = 'audio') {
   const res = await fetch(`${getApiBase()}/sessions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title, session_type: sessionType })
+    body: JSON.stringify({
+      title,
+      session_type: sessionType,
+      recording_mode: recordingMode
+    })
   });
   if (!res.ok) throw new Error(`Create session failed with status ${res.status}`);
   return res.json();
@@ -130,6 +134,10 @@ export async function generatePDF(sessionId) {
 
 export function getPDFDownloadUrl(sessionId) {
   return `${getApiBase()}/sessions/${sessionId}/pdf`;
+}
+
+export function getVideoStreamUrl(sessionId) {
+  return `${getApiBase()}/sessions/${sessionId}/video`;
 }
 
 export async function deleteSession(sessionId) {
