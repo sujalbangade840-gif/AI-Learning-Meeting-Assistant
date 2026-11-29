@@ -92,6 +92,10 @@ AI-Learning-Meeting-Assistant/
 ├── run-offline.bat             # 1-click 100% offline launcher
 ├── run.bat                     # Full launcher with mobile live tunnel
 ├── start-mobile-live.bat       # Dedicated mobile tunnel launcher
+├── docs/                       # Architecture, audit & benchmark reports
+│   ├── OFFLINE_CONVERSION_REPORT.md
+│   ├── APPLICATION_AUDIT_REPORT.md
+│   └── OFFLINE_MIGRATION_PLAN.md
 ├── backend/
 │   ├── main.py                 # FastAPI application & REST endpoints
 │   ├── database.py             # SQLite database management
