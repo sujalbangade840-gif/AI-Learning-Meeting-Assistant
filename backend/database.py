@@ -1,5 +1,6 @@
 import sqlite3
 import os
+import shutil
 import json
 from datetime import datetime
 from typing import List, Optional, Dict, Any
@@ -36,7 +37,10 @@ def init_db():
         recording_mode TEXT DEFAULT 'audio',
         has_video INTEGER DEFAULT 0,
         video_path TEXT,
-        file_size INTEGER DEFAULT 0
+        file_size INTEGER DEFAULT 0,
+        video_url TEXT,
+        analysis_type TEXT DEFAULT 'audio',
+        video_analysis_json TEXT
     )
     """)
 
@@ -52,6 +56,12 @@ def init_db():
         cursor.execute("ALTER TABLE sessions ADD COLUMN video_path TEXT")
     if "file_size" not in existing_cols:
         cursor.execute("ALTER TABLE sessions ADD COLUMN file_size INTEGER DEFAULT 0")
+    if "video_url" not in existing_cols:
+        cursor.execute("ALTER TABLE sessions ADD COLUMN video_url TEXT")
+    if "analysis_type" not in existing_cols:
+        cursor.execute("ALTER TABLE sessions ADD COLUMN analysis_type TEXT DEFAULT 'audio'")
+    if "video_analysis_json" not in existing_cols:
+        cursor.execute("ALTER TABLE sessions ADD COLUMN video_analysis_json TEXT")
 
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS settings (
@@ -70,8 +80,8 @@ def create_session(session_data: Dict[str, Any]) -> Dict[str, Any]:
         id, title, session_type, created_at, duration_seconds,
         status, progress, progress_message, audio_path, audio_format,
         language_detected, output_language, recording_mode, has_video,
-        video_path, file_size
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        video_path, file_size, video_url, analysis_type, video_analysis_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         session_data["id"],
         session_data.get("title", "New Recording"),
@@ -88,7 +98,10 @@ def create_session(session_data: Dict[str, Any]) -> Dict[str, Any]:
         session_data.get("recording_mode", "audio"),
         session_data.get("has_video", 0),
         session_data.get("video_path"),
-        session_data.get("file_size", 0)
+        session_data.get("file_size", 0),
+        session_data.get("video_url"),
+        session_data.get("analysis_type", "audio"),
+        json.dumps(session_data.get("video_analysis")) if session_data.get("video_analysis") else None
     ))
     conn.commit()
     conn.close()
@@ -110,12 +123,21 @@ def get_session(session_id: str) -> Optional[Dict[str, Any]]:
             d["notes"] = None
     else:
         d["notes"] = None
+
+    if d.get("video_analysis_json"):
+        try:
+            d["video_analysis"] = json.loads(d["video_analysis_json"])
+        except Exception:
+            d["video_analysis"] = None
+    else:
+        d["video_analysis"] = None
+
     return d
 
 def list_sessions() -> List[Dict[str, Any]]:
     conn = get_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, title, session_type, created_at, duration_seconds, status, progress, language_detected, pdf_path, recording_mode, has_video, file_size FROM sessions ORDER BY created_at DESC")
+    cursor.execute("SELECT id, title, session_type, created_at, duration_seconds, status, progress, language_detected, pdf_path, recording_mode, has_video, file_size, video_url, analysis_type FROM sessions ORDER BY created_at DESC")
     rows = cursor.fetchall()
     conn.close()
     return [dict(r) for r in rows]
@@ -125,7 +147,8 @@ ALLOWED_UPDATE_COLUMNS = {
     "status", "progress", "progress_message", "audio_path",
     "audio_format", "transcript", "language_detected", "notes_json",
     "output_language", "pdf_path", "error_message",
-    "recording_mode", "has_video", "video_path", "file_size"
+    "recording_mode", "has_video", "video_path", "file_size",
+    "video_url", "analysis_type", "video_analysis_json"
 }
 
 def update_session(session_id: str, updates: Dict[str, Any]):
@@ -137,7 +160,10 @@ def update_session(session_id: str, updates: Dict[str, Any]):
         if k == "notes" and isinstance(v, (dict, list)):
             fields.append("notes_json = ?")
             values.append(json.dumps(v, ensure_ascii=False))
-        elif k != "notes" and k in ALLOWED_UPDATE_COLUMNS:
+        elif k == "video_analysis" and isinstance(v, (dict, list)):
+            fields.append("video_analysis_json = ?")
+            values.append(json.dumps(v, ensure_ascii=False))
+        elif k not in ("notes", "video_analysis") and k in ALLOWED_UPDATE_COLUMNS:
             fields.append(f"{k} = ?")
             values.append(v)
     if not fields:
@@ -166,6 +192,13 @@ def delete_session(session_id: str) -> bool:
     if session.get("pdf_path") and os.path.exists(session["pdf_path"]):
         try:
             os.remove(session["pdf_path"])
+        except Exception:
+            pass
+    # Remove extracted video frames
+    frames_dir = os.path.join(os.path.dirname(__file__), "storage", "frames", session_id)
+    if os.path.exists(frames_dir):
+        try:
+            shutil.rmtree(frames_dir, ignore_errors=True)
         except Exception:
             pass
     conn = get_connection()

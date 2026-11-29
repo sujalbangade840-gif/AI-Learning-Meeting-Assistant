@@ -6,6 +6,7 @@ import RecordingView from './components/RecordingView';
 import ProcessingView from './components/ProcessingView';
 import NotesPreview from './components/NotesPreview';
 import SettingsModal from './components/SettingsModal';
+import VideoAnalyzerView from './components/VideoAnalyzerView';
 import { audioRecorder } from './services/audioRecorder';
 import { screenRecorder } from './services/screenRecorder';
 import {
@@ -30,6 +31,7 @@ export default function App() {
   const [recordingMode, setRecordingMode] = useState('audio'); // 'audio' | 'screen' | 'screen_audio'
   const [recordingOptions, setRecordingOptions] = useState({});
   const [screenStream, setScreenStream] = useState(null);
+  const [videoSessionId, setVideoSessionId] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [loadingSessions, setLoadingSessions] = useState(true);
 
@@ -260,6 +262,13 @@ export default function App() {
       const sess = await getSession(sessionId);
       setActiveSessionId(sessionId);
       setActiveSession(sess);
+
+      if (sess.analysis_type === 'video' || sess.recording_mode === 'video') {
+        setVideoSessionId(sessionId);
+        setView('video_analyzer');
+        return;
+      }
+
       if (sess.status === 'completed' && sess.notes) {
         setView('preview');
       } else if (sess.status === 'processing') {
@@ -335,6 +344,13 @@ export default function App() {
         isDark={isDark}
         toggleTheme={toggleTheme}
         isConnected={isConnected}
+        currentView={view}
+        onSelectView={(targetView) => {
+          if (targetView === 'video_analyzer') {
+            setVideoSessionId(null);
+          }
+          setView(targetView);
+        }}
       />
 
       {/* Disconnection / Vercel Backend Notice */}
@@ -364,6 +380,24 @@ export default function App() {
             onOpenSession={handleOpenSession}
             onDeleteSession={handleDeleteSession}
             loadingSessions={loadingSessions}
+            onOpenVideoAnalyzer={() => {
+              setVideoSessionId(null);
+              setView('video_analyzer');
+            }}
+          />
+        )}
+
+        {view === 'video_analyzer' && (
+          <VideoAnalyzerView
+            initialSessionId={videoSessionId}
+            onBack={() => {
+              setView('home');
+              loadSessionsList();
+            }}
+            onSessionCreated={(newId) => {
+              setVideoSessionId(newId);
+              loadSessionsList();
+            }}
           />
         )}
 

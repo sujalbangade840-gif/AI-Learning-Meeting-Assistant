@@ -31,6 +31,8 @@ backend/storage/recordings/*
 !backend/storage/recordings/.gitkeep
 backend/storage/pdfs/*
 !backend/storage/pdfs/.gitkeep
+backend/storage/frames/*
+!backend/storage/frames/.gitkeep
 
 # IDE and OS files
 .DS_Store

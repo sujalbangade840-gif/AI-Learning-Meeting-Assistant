@@ -15,7 +15,8 @@ import {
   CheckCircle2,
   Monitor,
   Video,
-  Volume2
+  Volume2,
+  Film
 } from 'lucide-react';
 import { getPDFDownloadUrl } from '../services/api';
 
@@ -24,7 +25,8 @@ export default function HomeView({
   sessions,
   onOpenSession,
   onDeleteSession,
-  loadingSessions
+  loadingSessions,
+  onOpenVideoAnalyzer = () => {}
 }) {
   const [consentConfirmed, setConsentConfirmed] = useState(false);
   const [sessionType, setSessionType] = useState('lecture'); // 'lecture' | 'meeting' | 'seminar'
@@ -83,6 +85,35 @@ export default function HomeView({
           <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 max-w-xl mx-auto">
             One tap to capture lectures, online meetings, screen shares, and webinars. The AI synthesizes structured notes, decisions, and action items.
           </p>
+        </div>
+
+        {/* AI Video Analyzer Callout */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-rose-500/10 via-amber-500/10 to-brand-500/10 border border-rose-200/80 dark:border-rose-900/40 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center space-x-3 text-left">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-rose-500 to-amber-500 flex items-center justify-center text-white shadow-md shadow-rose-500/20 shrink-0">
+              <Film className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center space-x-2">
+                <span className="font-bold text-sm text-slate-900 dark:text-white">
+                  AI Video Analyzer
+                </span>
+                <span className="px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 uppercase tracking-wider">
+                  New
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Analyze local MP4/WEBM videos or public video links with scene keyframe extraction, transcript &amp; purpose intelligence.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onOpenVideoAnalyzer}
+            className="w-full sm:w-auto px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs shadow-md shadow-rose-500/20 flex items-center justify-center space-x-1.5 transition-all whitespace-nowrap"
+          >
+            <Video className="w-4 h-4" />
+            <span>Open Video Analyzer</span>
+          </button>
         </div>
 
         {/* 1. Primary Recording Mode Selector (Audio vs Screen) */}
@@ -289,12 +320,17 @@ export default function HomeView({
                         <span className="capitalize">{sess.session_type || 'General'}</span>
                       </span>
 
-                      {hasVideo && (
+                      {sess.analysis_type === 'video' ? (
+                        <span className="inline-flex items-center space-x-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/70 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300">
+                          <Film className="w-3 h-3" />
+                          <span>Video Analyzer</span>
+                        </span>
+                      ) : hasVideo ? (
                         <span className="inline-flex items-center space-x-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/70 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300">
                           <Video className="w-3 h-3" />
                           <span>Screen Video</span>
                         </span>
-                      )}
+                      ) : null}
 
                       {sess.language_detected && (
                         <span className="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">

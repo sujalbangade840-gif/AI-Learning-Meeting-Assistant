@@ -1,7 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, Settings, Moon, Sun, Download, Smartphone } from 'lucide-react';
+import { Sparkles, Settings, Moon, Sun, Download, Smartphone, Film, Mic } from 'lucide-react';
 
-export default function Navbar({ onOpenSettings, isDark, toggleTheme, isConnected }) {
+export default function Navbar({
+  onOpenSettings,
+  isDark,
+  toggleTheme,
+  isConnected,
+  currentView = 'home',
+  onSelectView = () => {}
+}) {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isInstallable, setIsInstallable] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
@@ -44,7 +51,10 @@ export default function Navbar({ onOpenSettings, isDark, toggleTheme, isConnecte
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         
         {/* Brand Logo & Name */}
-        <div className="flex items-center space-x-3">
+        <div
+          className="flex items-center space-x-3 cursor-pointer"
+          onClick={() => onSelectView('home')}
+        >
           <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-brand-500/20">
             <Sparkles className="w-5 h-5 animate-pulse" />
           </div>
@@ -63,6 +73,32 @@ export default function Navbar({ onOpenSettings, isDark, toggleTheme, isConnecte
           </div>
         </div>
 
+        {/* Center View Selector Navigation */}
+        <div className="hidden sm:flex items-center space-x-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
+          <button
+            onClick={() => onSelectView('home')}
+            className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl transition-all ${
+              currentView !== 'video_analyzer'
+                ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Mic className="w-3.5 h-3.5" />
+            <span>Live Recording</span>
+          </button>
+          <button
+            onClick={() => onSelectView('video_analyzer')}
+            className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl transition-all ${
+              currentView === 'video_analyzer'
+                ? 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Film className="w-3.5 h-3.5" />
+            <span>AI Video Analyzer</span>
+          </button>
+        </div>
+
         {/* Right Action Icons */}
         <div className="flex items-center space-x-2 sm:space-x-3">
           
@@ -71,6 +107,15 @@ export default function Navbar({ onOpenSettings, isDark, toggleTheme, isConnecte
             <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-500 animate-ping' : 'bg-amber-500'}`} />
             <span className="font-medium">{isConnected ? 'AI Ready' : 'Connecting...'}</span>
           </div>
+
+          {/* Mobile Video Analyzer Link */}
+          <button
+            onClick={() => onSelectView(currentView === 'video_analyzer' ? 'home' : 'video_analyzer')}
+            className="sm:hidden p-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800"
+            title="Toggle Video Analyzer"
+          >
+            <Film className="w-4 h-4" />
+          </button>
 
           {/* Install App Button (When not already standalone) */}
           {!isStandalone && (
@@ -87,7 +132,7 @@ export default function Navbar({ onOpenSettings, isDark, toggleTheme, isConnecte
           {/* Theme Toggle */}
           <button
             onClick={toggleTheme}
-            className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-colors"
+            className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:border-slate-700 transition-colors"
             title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
           >
             {isDark ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5" />}
@@ -96,7 +141,7 @@ export default function Navbar({ onOpenSettings, isDark, toggleTheme, isConnecte
           {/* Settings Button */}
           <button
             onClick={onOpenSettings}
-            className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-colors"
+            className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:border-slate-700 transition-colors"
             title="Settings &amp; API Configuration"
           >
             <Settings className="w-5 h-5" />

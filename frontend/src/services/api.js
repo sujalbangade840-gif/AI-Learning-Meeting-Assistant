@@ -140,6 +140,45 @@ export function getVideoStreamUrl(sessionId) {
   return `${getApiBase()}/sessions/${sessionId}/video`;
 }
 
+export function getFrameImageUrl(sessionId, filename) {
+  return `${getApiBase()}/sessions/${sessionId}/frames/${filename}`;
+}
+
+export async function uploadVideoForAnalysis(file, title = null) {
+  const formData = new FormData();
+  formData.append('file', file);
+  if (title) formData.append('title', title);
+
+  const res = await fetch(`${getApiBase()}/video/upload`, {
+    method: 'POST',
+    body: formData
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || `Video upload failed with status ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function analyzeVideoLink(url) {
+  const res = await fetch(`${getApiBase()}/video/analyze-link`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || `Video link analysis failed with status ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function getVideoAnalysis(sessionId) {
+  const res = await fetch(`${getApiBase()}/sessions/${sessionId}/video-analysis`);
+  if (!res.ok) throw new Error('Video analysis not found');
+  return res.json();
+}
+
 export async function deleteSession(sessionId) {
   const res = await fetch(`${getApiBase()}/sessions/${sessionId}`, {
     method: 'DELETE'

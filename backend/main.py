@@ -16,6 +16,10 @@ import local_asr
 import local_llm
 import offline_pipeline
 import pdf_service
+import video_url_service
+import video_vision_service
+import video_intelligence
+import video_pipeline
 
 # Initialize database and recover interrupted jobs
 database.init_db()
@@ -53,14 +57,20 @@ app.add_middleware(
 STORAGE_DIR = os.path.join(os.path.dirname(__file__), "storage")
 RECORDINGS_DIR = os.path.join(STORAGE_DIR, "recordings")
 PDFS_DIR = os.path.join(STORAGE_DIR, "pdfs")
+FRAMES_DIR = os.path.join(STORAGE_DIR, "frames")
 
 os.makedirs(RECORDINGS_DIR, exist_ok=True)
 os.makedirs(PDFS_DIR, exist_ok=True)
+os.makedirs(FRAMES_DIR, exist_ok=True)
 
 SAFE_UUID_REGEX = re.compile(r"^[a-zA-Z0-9_\-]+$")
 ALLOWED_AUDIO_EXTS = {"webm", "mp4", "mkv", "wav", "mp3", "ogg", "m4a", "flac"}
+ALLOWED_VIDEO_EXTS = {"mp4", "mov", "webm", "mkv"}
 MAX_AUDIO_SIZE_BYTES = 500 * 1024 * 1024 # 500 MB max total
 MAX_CHUNK_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB max per streaming chunk
+
+class VideoLinkRequest(BaseModel):
+    url: str
 
 class SessionCreate(BaseModel):
     title: Optional[str] = "New Recording"
@@ -276,6 +286,28 @@ def run_offline_background_task(session_id: str, audio_path: str):
                 "progress_message": f"Processing failed: {str(e)}"
             })
 
+def run_video_background_task(
+    session_id: str,
+    video_path: Optional[str] = None,
+    video_url: Optional[str] = None,
+    is_url: bool = False
+):
+    with PIPELINE_LOCK:
+        try:
+            video_pipeline.run_video_analysis_pipeline(
+                session_id=session_id,
+                video_path=video_path,
+                video_url=video_url,
+                is_url=is_url
+            )
+        except Exception as e:
+            database.update_session(session_id, {
+                "status": "error",
+                "progress": 0,
+                "error_message": str(e),
+                "progress_message": f"Video analysis failed: {str(e)}"
+            })
+
 @app.post("/api/sessions/{session_id}/retry")
 async def retry_session(session_id: str, background_tasks: BackgroundTasks):
     if not SAFE_UUID_REGEX.match(session_id):
@@ -284,16 +316,30 @@ async def retry_session(session_id: str, background_tasks: BackgroundTasks):
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     audio_path = session.get("audio_path")
-    if not audio_path or not os.path.exists(audio_path):
-        raise HTTPException(status_code=400, detail="Audio file not found for retry")
+    video_url = session.get("video_url")
+    is_video = session.get("analysis_type") == "video"
+
+    if not audio_path and not video_url:
+        raise HTTPException(status_code=400, detail="No media or URL found for retry")
 
     database.update_session(session_id, {
         "status": "processing",
         "progress": 5,
-        "progress_message": "Retrying 100% offline intelligence engine...",
+        "progress_message": "Retrying AI intelligence engine...",
         "error_message": None
     })
-    background_tasks.add_task(run_offline_background_task, session_id, audio_path)
+
+    if is_video:
+        background_tasks.add_task(
+            run_video_background_task,
+            session_id,
+            video_path=audio_path,
+            video_url=video_url,
+            is_url=bool(video_url and not (audio_path and os.path.exists(audio_path)))
+        )
+    else:
+        background_tasks.add_task(run_offline_background_task, session_id, audio_path)
+
     return {"message": "Processing retried", "session_id": session_id, "status": "processing"}
 
 @app.post("/api/sessions/{session_id}/process")
@@ -381,6 +427,192 @@ def delete_session(session_id: str):
     if not success:
         raise HTTPException(status_code=404, detail="Session not found")
     return {"message": "Session deleted successfully"}
+
+# ==========================================
+# AI Video Analyzer Endpoints
+# ==========================================
+
+@app.post("/api/video/upload")
+async def upload_video(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    title: Optional[str] = Form(None)
+):
+    ext = file.filename.rsplit(".", 1)[-1].lower() if "." in file.filename else ""
+    if ext not in ALLOWED_VIDEO_EXTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported video format: .{ext}. Allowed formats: {', '.join(sorted(ALLOWED_VIDEO_EXTS))}"
+        )
+
+    session_id = str(uuid.uuid4())
+    video_filename = f"{session_id}.{ext}"
+    video_path = os.path.join(RECORDINGS_DIR, video_filename)
+
+    total_bytes = 0
+    try:
+        with open(video_path, "wb") as buffer:
+            while chunk := await file.read(1024 * 1024):  # 1MB chunks
+                total_bytes += len(chunk)
+                if total_bytes > MAX_AUDIO_SIZE_BYTES:
+                    buffer.close()
+                    if os.path.exists(video_path):
+                        os.remove(video_path)
+                    raise HTTPException(status_code=413, detail="Video exceeds 500MB size limit")
+                buffer.write(chunk)
+    except HTTPException:
+        raise
+    except Exception as e:
+        if os.path.exists(video_path):
+            os.remove(video_path)
+        raise HTTPException(status_code=500, detail=f"Failed to save video: {str(e)}")
+
+    clean_title = (title or file.filename or "Video Upload").strip()
+    session_data = {
+        "id": session_id,
+        "title": clean_title,
+        "session_type": "video_analyzer",
+        "recording_mode": "video",
+        "audio_path": video_path,
+        "audio_format": ext,
+        "file_size": total_bytes,
+        "status": "processing",
+        "progress": 5,
+        "progress_message": "Video uploaded successfully. Initializing video pipeline...",
+        "analysis_type": "video"
+    }
+    database.create_session(session_data)
+
+    background_tasks.add_task(
+        run_video_background_task,
+        session_id=session_id,
+        video_path=video_path,
+        is_url=False
+    )
+
+    return {
+        "session_id": session_id,
+        "status": "processing",
+        "title": clean_title,
+        "file_size": total_bytes
+    }
+
+@app.post("/api/video/analyze-link")
+async def analyze_video_link(
+    request: VideoLinkRequest,
+    background_tasks: BackgroundTasks
+):
+    url = (request.url or "").strip()
+    if not url:
+        raise HTTPException(status_code=400, detail="Video URL is required")
+
+    # SSRF Protection Check
+    is_safe, error_msg = video_url_service.validate_url_ssrf(url)
+    if not is_safe:
+        raise HTTPException(
+            status_code=400,
+            detail=f"URL access rejected: {error_msg}. Please download the video and upload it directly."
+        )
+
+    # Fetch preliminary metadata safely
+    meta = video_url_service.get_video_metadata(url)
+    title = meta.get("title") or "Online Video"
+    duration = meta.get("duration") or 0
+
+    session_id = str(uuid.uuid4())
+    session_data = {
+        "id": session_id,
+        "title": title,
+        "session_type": "video_analyzer",
+        "recording_mode": "video",
+        "video_url": url,
+        "duration": duration,
+        "status": "processing",
+        "progress": 5,
+        "progress_message": "Video URL validated. Queueing secure download & analysis...",
+        "analysis_type": "video"
+    }
+    database.create_session(session_data)
+
+    background_tasks.add_task(
+        run_video_background_task,
+        session_id=session_id,
+        video_url=url,
+        is_url=True
+    )
+
+    return {
+        "session_id": session_id,
+        "status": "processing",
+        "title": title,
+        "metadata": meta
+    }
+
+@app.get("/api/sessions/{session_id}/video-analysis")
+def get_video_analysis(session_id: str):
+    if not SAFE_UUID_REGEX.match(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID")
+    session = database.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    return {
+        "session_id": session_id,
+        "status": session.get("status"),
+        "progress": session.get("progress", 0),
+        "progress_message": session.get("progress_message"),
+        "error_message": session.get("error_message"),
+        "analysis_type": session.get("analysis_type"),
+        "title": session.get("title"),
+        "video_url": session.get("video_url"),
+        "video_analysis": session.get("video_analysis") or {},
+        "transcript": session.get("transcript"),
+        "summary": session.get("summary"),
+        "notes": session.get("notes"),
+        "key_points": session.get("key_points")
+    }
+
+@app.get("/api/sessions/{session_id}/frames/{filename}")
+def get_session_frame(session_id: str, filename: str):
+    if not SAFE_UUID_REGEX.match(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID")
+    if not re.match(r"^[a-zA-Z0-9_\-\.]+\.(jpg|jpeg|png|webp)$", filename, re.IGNORECASE):
+        raise HTTPException(status_code=400, detail="Invalid frame filename")
+
+    frame_path = os.path.join(FRAMES_DIR, session_id, filename)
+    # Prevent directory traversal attacks
+    resolved_path = os.path.abspath(frame_path)
+    allowed_dir = os.path.abspath(FRAMES_DIR)
+    if not resolved_path.startswith(allowed_dir):
+        raise HTTPException(status_code=403, detail="Access denied")
+
+    if not os.path.exists(resolved_path):
+        raise HTTPException(status_code=404, detail="Frame not found")
+
+    return FileResponse(resolved_path, media_type="image/jpeg")
+
+@app.get("/api/sessions/{session_id}/video")
+def get_session_video(session_id: str):
+    if not SAFE_UUID_REGEX.match(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID")
+    session = database.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    video_path = session.get("audio_path")
+    if not video_path or not os.path.exists(video_path):
+        raise HTTPException(status_code=404, detail="Video file not found")
+
+    ext = video_path.rsplit(".", 1)[-1].lower() if "." in video_path else "mp4"
+    media_types = {
+        "mp4": "video/mp4",
+        "webm": "video/webm",
+        "mov": "video/quicktime",
+        "mkv": "video/x-matroska"
+    }
+    media_type = media_types.get(ext, "video/mp4")
+
+    return FileResponse(video_path, media_type=media_type)
 
 if __name__ == "__main__":
     import uvicorn
