@@ -17,7 +17,15 @@ start "Assistant Frontend" cmd /k "cd frontend && npm run preview"
 timeout /t 3 >nul
 
 echo [3/3] Launching Cloudflare HTTPS Live Mobile Tunnel...
-start "Cloudflare Mobile Tunnel" cmd /k "cloudflared.exe tunnel --url http://localhost:5173"
+if not exist "%TEMP%\cloudflared.exe" (
+    copy "cloudflared.exe" "%TEMP%\cloudflared.exe" >nul 2>&1
+)
+
+if exist "%TEMP%\cloudflared.exe" (
+    start "Cloudflare Mobile Tunnel" cmd /k ""%TEMP%\cloudflared.exe" tunnel --protocol http2 --url http://localhost:5173"
+) else (
+    start "Cloudflare Mobile Tunnel" cmd /k "cloudflared.exe tunnel --protocol http2 --url http://localhost:5173"
+)
 
 echo.
 echo Opening Assistant in your browser...

@@ -7,25 +7,34 @@ echo.
 
 cd /d "%~dp0"
 
-echo [1/3] Starting FastAPI Backend on port 8000...
+echo [1/4] Starting FastAPI Backend on port 8000...
 start "Assistant-Backend" cmd /k "cd backend && python main.py"
 
 timeout /t 2 >nul
 
-echo [2/3] Starting Frontend Server on port 5173...
+echo [2/4] Starting Frontend Server on port 5173...
 start "Assistant-Frontend" cmd /k "cd frontend && npm run preview"
 
 timeout /t 3 >nul
 
-echo [3/3] Starting Cloudflare HTTPS Secure Tunnel for Mobile...
+echo [3/4] Ensuring stable SSD runtime for Cloudflare Tunnel...
+if not exist "%TEMP%\cloudflared.exe" (
+    copy "cloudflared.exe" "%TEMP%\cloudflared.exe" >nul 2>&1
+)
+
+echo [4/4] Starting Cloudflare HTTPS Secure Tunnel (HTTP/2 Mode)...
 echo.
 echo ======================================================================
 echo   CONNECT FROM YOUR MOBILE PHONE:
-echo   Look for the 'https://...trycloudflare.com' link in the Tunnel window!
+echo   Look for the 'https://...trycloudflare.com' link below!
 echo   Open that link on your smartphone to record sessions on the go.
 echo ======================================================================
 echo.
 
-cloudflared.exe tunnel --url http://localhost:5173
+if exist "%TEMP%\cloudflared.exe" (
+    "%TEMP%\cloudflared.exe" tunnel --protocol http2 --url http://localhost:5173
+) else (
+    cloudflared.exe tunnel --protocol http2 --url http://localhost:5173
+)
 
 pause
