@@ -143,6 +143,43 @@ def test_security_validation():
         assert UUID_REGEX.match(bad_id) is None
     print(f"\n[Security Test] Passed: UUID regex strictly blocked {len(invalid_ids)} attack patterns")
 
+def test_sql_injection_column_whitelist():
+    """Verify that unwhitelisted columns and SQL injection payloads are stripped in update_session."""
+    test_id = str(uuid.uuid4())
+    database.create_session({"id": test_id, "title": "SQL Injection Test"})
+    
+    # Attempt SQL injection via update keys
+    malicious_updates = {
+        "title": "Clean Updated Title",
+        "malicious_col = 1; DROP TABLE sessions; --": "attack",
+        "unknown_custom_field": "injected_value"
+    }
+    database.update_session(test_id, malicious_updates)
+    
+    # Verify database is intact and valid field was updated
+    sess = database.get_session(test_id)
+    assert sess is not None
+    assert sess["title"] == "Clean Updated Title"
+    print("\n[SQL Column Whitelist Test] Passed: Malicious and unwhitelisted columns successfully blocked")
+
+def test_prompt_injection_hardening():
+    """Verify that defensive instructions are present in local LLM prompt templates."""
+    assert "DEFENSIVE INSTRUCTION" in local_llm.LECTURE_NOTE_PROMPT_TEMPLATE
+    assert "DEFENSIVE INSTRUCTION" in local_llm.MEETING_NOTE_PROMPT_TEMPLATE
+    print("\n[Prompt Hardening Test] Passed: Defense against indirect prompt injection verified in prompts")
+
+def test_security_headers_and_cors():
+    """Verify security headers (nosniff, DENY, strict-origin) via FastAPI TestClient."""
+    from fastapi.testclient import TestClient
+    import main
+    client = TestClient(main.app)
+    resp = client.get("/api/health")
+    assert resp.status_code == 200
+    assert resp.headers.get("X-Content-Type-Options") == "nosniff"
+    assert resp.headers.get("X-Frame-Options") == "DENY"
+    assert resp.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
+    print("\n[Security Headers Test] Passed: All security headers verified on API responses")
+
 def test_end_to_end_offline_pipeline():
     """Verify the full 100% offline pipeline from audio to notes and PDF."""
     test_session_id = str(uuid.uuid4())

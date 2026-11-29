@@ -25,12 +25,21 @@ app = FastAPI(
     version="2.0.0"
 )
 
-# CORS configuration
+# Security headers middleware
+@app.middleware("http")
+async def add_security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
+# Standard CORS configuration
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -43,7 +52,8 @@ os.makedirs(PDFS_DIR, exist_ok=True)
 
 SAFE_UUID_REGEX = re.compile(r"^[a-zA-Z0-9_\-]+$")
 ALLOWED_AUDIO_EXTS = {"webm", "wav", "mp3", "ogg", "m4a", "flac"}
-MAX_AUDIO_SIZE_BYTES = 500 * 1024 * 1024 # 500 MB max
+MAX_AUDIO_SIZE_BYTES = 500 * 1024 * 1024 # 500 MB max total
+MAX_CHUNK_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB max per streaming chunk
 
 class SessionCreate(BaseModel):
     title: Optional[str] = "New Recording"
@@ -205,9 +215,15 @@ async def upload_audio_chunk(
         raise HTTPException(status_code=404, detail="Session not found")
 
     audio_path = os.path.join(RECORDINGS_DIR, f"{session_id}.webm")
-    mode = "wb" if chunk_index == 0 else "ab"
     content = await chunk_file.read()
+    if len(content) > MAX_CHUNK_SIZE_BYTES:
+        raise HTTPException(status_code=413, detail="Audio chunk exceeds 50MB limit")
 
+    existing_size = os.path.getsize(audio_path) if os.path.exists(audio_path) and chunk_index > 0 else 0
+    if existing_size + len(content) > MAX_AUDIO_SIZE_BYTES:
+        raise HTTPException(status_code=413, detail="Total recording size exceeds 500MB limit")
+
+    mode = "wb" if chunk_index == 0 else "ab"
     with open(audio_path, mode) as buffer:
         buffer.write(content)
 

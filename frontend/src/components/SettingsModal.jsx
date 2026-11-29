@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { X, Cpu, HardDrive, CheckCircle, ShieldCheck, Zap, Server } from 'lucide-react';
-import { fetchSettings, updateSettings } from '../services/api';
+import { X, Cpu, HardDrive, CheckCircle, ShieldCheck, Zap, Server, RefreshCw, AlertCircle } from 'lucide-react';
+import { getApiBase, setBackendUrl, testBackendConnection, fetchSettings, updateSettings } from '../services/api';
 
 export default function SettingsModal({ isOpen, onClose }) {
   const [hardware, setHardware] = useState(null);
@@ -8,24 +8,29 @@ export default function SettingsModal({ isOpen, onClose }) {
   const [whisperModel, setWhisperModel] = useState('base');
   const [ollamaModel, setOllamaModel] = useState('qwen2.5:1.5b');
   const [defaultLang, setDefaultLang] = useState('original');
+  const [backendUrlInput, setBackendUrlInput] = useState('');
+  const [testingConnection, setTestingConnection] = useState(false);
+  const [testResult, setTestResult] = useState(null);
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
+      setBackendUrlInput(localStorage.getItem('omniscribe_backend_url') || '');
       loadData();
     }
   }, [isOpen]);
 
   async function loadData() {
     try {
-      const hwRes = await fetch('/api/hardware').then(r => r.json());
-      setHardware(hwRes);
+      const apiBase = getApiBase();
+      const hwRes = await fetch(`${apiBase}/hardware`).then(r => r.ok ? r.json() : null).catch(() => null);
+      if (hwRes) setHardware(hwRes);
       
-      const offRes = await fetch('/api/offline-status').then(r => r.json());
-      setOfflineStatus(offRes);
+      const offRes = await fetch(`${apiBase}/offline-status`).then(r => r.ok ? r.json() : null).catch(() => null);
+      if (offRes) setOfflineStatus(offRes);
 
-      const settings = await fetchSettings();
+      const settings = await fetchSettings().catch(() => ({}));
       if (settings.whisper_model) setWhisperModel(settings.whisper_model);
       if (settings.ollama_model) setOllamaModel(settings.ollama_model);
       if (settings.default_output_language) setDefaultLang(settings.default_output_language);
@@ -34,19 +39,38 @@ export default function SettingsModal({ isOpen, onClose }) {
     }
   }
 
+  async function handleTestConnection() {
+    setTestingConnection(true);
+    setTestResult(null);
+    const result = await testBackendConnection(backendUrlInput);
+    setTestResult(result);
+    setTestingConnection(false);
+    if (result.success) {
+      loadData();
+    }
+  }
+
   async function handleSave(e) {
     e.preventDefault();
     setSaving(true);
     setSavedSuccess(false);
     try {
+      // Save backend URL
+      setBackendUrl(backendUrlInput);
+
       await updateSettings({
         ai_mode: 'offline',
         whisper_model: whisperModel,
         ollama_model: ollamaModel,
         default_output_language: defaultLang
-      });
+      }).catch(() => {});
+
       setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 2500);
+      setTimeout(() => {
+        setSavedSuccess(false);
+        onClose();
+        window.location.reload(); // Refresh to bind new API base across app
+      }, 1000);
     } catch (err) {
       alert('Failed to save settings: ' + err.message);
     } finally {
@@ -68,10 +92,10 @@ export default function SettingsModal({ isOpen, onClose }) {
             </div>
             <div>
               <h3 className="font-bold text-slate-900 dark:text-white text-base">
-                100% Offline AI Configuration
+                AI &amp; Backend Configuration
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Local Whisper speech recognition &amp; local Ollama inference
+                100% Offline AI Engines &amp; Vercel Deployment Link
               </p>
             </div>
           </div>
@@ -81,6 +105,55 @@ export default function SettingsModal({ isOpen, onClose }) {
           >
             <X className="w-5 h-5" />
           </button>
+        </div>
+
+        {/* Backend Connection Box (Crucial for Vercel deployment) */}
+        <div className="mt-4 p-4 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-2 text-xs font-bold text-indigo-900 dark:text-indigo-200">
+              <Server className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <span>Backend AI Server Connection</span>
+            </div>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 font-medium">
+              Vercel &amp; Mobile
+            </span>
+          </div>
+          <p className="text-[11px] text-indigo-700/80 dark:text-indigo-300/80">
+            When accessing from Vercel (or mobile phone), enter your live backend tunnel or IP address. Leave empty when running locally on localhost:8000.
+          </p>
+          <div className="flex items-center space-x-2">
+            <input
+              type="text"
+              value={backendUrlInput}
+              onChange={(e) => setBackendUrlInput(e.target.value)}
+              placeholder="e.g. https://your-tunnel.trycloudflare.com or http://localhost:8000"
+              className="flex-1 text-xs px-3 py-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+            />
+            <button
+              type="button"
+              onClick={handleTestConnection}
+              disabled={testingConnection}
+              className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center space-x-1 transition-all disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${testingConnection ? 'animate-spin' : ''}`} />
+              <span>Test</span>
+            </button>
+          </div>
+          {testResult && (
+            <div className={`p-2 rounded-xl text-xs flex items-center space-x-1.5 ${testResult.success ? 'bg-emerald-100/80 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-rose-100/80 text-rose-800 dark:bg-rose-950 dark:text-rose-300'}`}>
+              {testResult.success ? (
+                <>
+                  <CheckCircle className="w-4 h-4 text-emerald-600" />
+                  <span>Connected! AI Engine active ({testResult.data?.hardware?.gpu || 'Ready'}).</span>
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="w-4 h-4 text-rose-600" />
+                  <span>Connection failed ({testResult.error || `Status ${testResult.status}`}). Verify server is running.</span>
+                </>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Offline Banner */}

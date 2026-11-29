@@ -271,6 +271,24 @@ export default function App() {
         isConnected={isConnected}
       />
 
+      {/* Disconnection / Vercel Backend Notice */}
+      {!isConnected && (
+        <div className="bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/60 px-4 py-2 text-xs text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center space-x-2">
+            <span className="inline-block w-2 h-2 rounded-full bg-amber-500 animate-pulse flex-shrink-0"></span>
+            <span>
+              <b>AI Backend Disconnected:</b> Running on Vercel or remote device? Enter your backend server URL in settings.
+            </span>
+          </div>
+          <button
+            onClick={() => setIsSettingsOpen(true)}
+            className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-semibold text-xs transition-colors ml-auto"
+          >
+            Configure Backend
+          </button>
+        </div>
+      )}
+
       {/* Main Content Area */}
       <main className="flex-1">
         {view === 'home' && (

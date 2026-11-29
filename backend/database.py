@@ -98,6 +98,13 @@ def list_sessions() -> List[Dict[str, Any]]:
     conn.close()
     return [dict(r) for r in rows]
 
+ALLOWED_UPDATE_COLUMNS = {
+    "title", "session_type", "created_at", "duration_seconds",
+    "status", "progress", "progress_message", "audio_path",
+    "audio_format", "transcript", "language_detected", "notes_json",
+    "output_language", "pdf_path", "error_message"
+}
+
 def update_session(session_id: str, updates: Dict[str, Any]):
     conn = get_connection()
     cursor = conn.cursor()
@@ -107,9 +114,12 @@ def update_session(session_id: str, updates: Dict[str, Any]):
         if k == "notes" and isinstance(v, (dict, list)):
             fields.append("notes_json = ?")
             values.append(json.dumps(v, ensure_ascii=False))
-        elif k != "notes":
+        elif k != "notes" and k in ALLOWED_UPDATE_COLUMNS:
             fields.append(f"{k} = ?")
             values.append(v)
+    if not fields:
+        conn.close()
+        return
     values.append(session_id)
     cursor.execute(f"UPDATE sessions SET {', '.join(fields)} WHERE id = ?", values)
     conn.commit()
