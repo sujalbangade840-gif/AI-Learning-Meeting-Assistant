@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Video,
+  Film,
   Upload,
   Link as LinkIcon,
-  Sparkles,
   Clock,
   FileText,
   Search,
@@ -17,13 +16,10 @@ import {
   Download,
   ArrowLeft,
   RefreshCw,
-  ExternalLink,
   ShieldCheck,
-  Film,
   List,
   Layers,
-  Cpu,
-  Monitor
+  Cpu
 } from 'lucide-react';
 import {
   uploadVideoForAnalysis,
@@ -56,7 +52,7 @@ export default function VideoAnalyzerView({
   const [sessionId, setSessionId] = useState(initialSessionId);
   const [sessionData, setSessionData] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [status, setStatus] = useState('idle'); // idle, uploading, processing, completed, error
+  const [status, setStatus] = useState('idle'); // idle, processing, completed, error
   const [progress, setProgress] = useState(0);
   const [progressMessage, setProgressMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState(null);
@@ -69,7 +65,6 @@ export default function VideoAnalyzerView({
   const videoPlayerRef = useRef(null);
   const pollIntervalRef = useRef(null);
 
-  // If initialSessionId provided, load it
   useEffect(() => {
     if (initialSessionId) {
       setSessionId(initialSessionId);
@@ -77,7 +72,6 @@ export default function VideoAnalyzerView({
     }
   }, [initialSessionId]);
 
-  // Clean up object URL on unmount
   useEffect(() => {
     return () => {
       if (filePreviewUrl && filePreviewUrl.startsWith('blob:')) {
@@ -89,7 +83,6 @@ export default function VideoAnalyzerView({
     };
   }, [filePreviewUrl]);
 
-  // Polling for processing state
   useEffect(() => {
     if (status === 'processing' && sessionId) {
       pollIntervalRef.current = setInterval(async () => {
@@ -140,7 +133,6 @@ export default function VideoAnalyzerView({
     }
   }
 
-  // Handle file selection
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     if (file) processSelectedFile(file);
@@ -150,12 +142,12 @@ export default function VideoAnalyzerView({
     const validExtensions = ['mp4', 'mov', 'webm', 'mkv'];
     const ext = file.name.split('.').pop()?.toLowerCase();
     if (!validExtensions.includes(ext)) {
-      setErrorMessage(`Unsupported format .${ext}. Please select an MP4, MOV, WEBM, or MKV file.`);
+      setErrorMessage(`Unsupported format .${ext}. Allowed formats: MP4, MOV, WEBM, MKV.`);
       return;
     }
 
     if (file.size > 500 * 1024 * 1024) {
-      setErrorMessage('File size exceeds the 500 MB limit. Please select a smaller video.');
+      setErrorMessage('File size exceeds the 500 MB limit.');
       return;
     }
 
@@ -164,7 +156,6 @@ export default function VideoAnalyzerView({
     const objectUrl = URL.createObjectURL(file);
     setFilePreviewUrl(objectUrl);
 
-    // Read video duration and dimensions
     const tempVideo = document.createElement('video');
     tempVideo.preload = 'metadata';
     tempVideo.src = objectUrl;
@@ -178,15 +169,11 @@ export default function VideoAnalyzerView({
     };
   };
 
-  // Drag and drop handlers
   const handleDrag = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    if (e.type === 'dragenter' || e.type === 'dragover') {
-      setDragActive(true);
-    } else if (e.type === 'dragleave') {
-      setDragActive(false);
-    }
+    if (e.type === 'dragenter' || e.type === 'dragover') setDragActive(true);
+    else if (e.type === 'dragleave') setDragActive(false);
   };
 
   const handleDrop = (e) => {
@@ -198,7 +185,6 @@ export default function VideoAnalyzerView({
     }
   };
 
-  // Submit Video Upload
   const handleUploadSubmit = async () => {
     if (!selectedFile) return;
     setIsSubmitting(true);
@@ -219,7 +205,6 @@ export default function VideoAnalyzerView({
     }
   };
 
-  // Submit Video Link
   const handleLinkSubmit = async (e) => {
     e?.preventDefault();
     const cleanUrl = videoUrl.trim();
@@ -232,7 +217,7 @@ export default function VideoAnalyzerView({
     setErrorMessage(null);
     setStatus('processing');
     setProgress(5);
-    setProgressMessage('Verifying URL and inspecting video streams...');
+    setProgressMessage('Verifying URL and extracting metadata...');
 
     try {
       const res = await analyzeVideoLink(cleanUrl);
@@ -246,7 +231,6 @@ export default function VideoAnalyzerView({
     }
   };
 
-  // Seek video player to specific timestamp
   const seekVideoTo = (seconds) => {
     if (videoPlayerRef.current) {
       videoPlayerRef.current.currentTime = seconds;
@@ -254,14 +238,12 @@ export default function VideoAnalyzerView({
     }
   };
 
-  // Copy text helper
   const copyToClipboard = (text, key) => {
     navigator.clipboard.writeText(text);
     setCopiedKey(key);
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  // Download PDF
   const handleDownloadPdf = async () => {
     if (!sessionId) return;
     setIsGeneratingPdf(true);
@@ -275,7 +257,6 @@ export default function VideoAnalyzerView({
     }
   };
 
-  // Format seconds to mm:ss
   const formatTime = (secs) => {
     if (secs == null || isNaN(secs)) return '00:00';
     const m = Math.floor(secs / 60);
@@ -283,7 +264,6 @@ export default function VideoAnalyzerView({
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
-  // Video Analysis Result Extraction
   const va = sessionData?.video_analysis || {};
   const overview = va.video_overview || {};
   const transcription = va.transcription || {};
@@ -293,7 +273,6 @@ export default function VideoAnalyzerView({
   const visualAnalysis = va.visual_analysis || {};
   const learning = va.learning_content || {};
 
-  // Filtered transcript
   const transcriptSegments = transcription.segments || [];
   const filteredSegments = transcriptSegments.filter(seg =>
     !transcriptSearch ||
@@ -303,46 +282,37 @@ export default function VideoAnalyzerView({
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
       
-      {/* Top Header / Back Button */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+      {/* View Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-zinc-800">
         <div className="flex items-center space-x-3">
           {onBack && (
             <button
               onClick={onBack}
-              className="p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              title="Return to Home"
+              className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+              title="Return to Dashboard"
             >
-              <ArrowLeft className="w-5 h-5" />
+              <ArrowLeft className="w-4 h-4" />
             </button>
           )}
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-rose-500 to-amber-500 flex items-center justify-center text-white shadow-md shadow-rose-500/20">
-            <Film className="w-5 h-5" />
-          </div>
           <div>
-            <div className="flex items-center space-x-2">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                AI Video Analyzer
-              </h1>
-              <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
-                Vision &amp; Speech Intelligence
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Multi-modal understanding: visual keyframes, speech recognition, purpose breakdown &amp; learning notes
+            <h1 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              AI Video Analyzer
+            </h1>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              Multi-modal understanding: visual keyframe extraction, speech ASR, purpose breakdown, and learning content.
             </p>
           </div>
         </div>
 
-        {/* Action Buttons (when completed) */}
         {status === 'completed' && (
           <div className="flex items-center space-x-2">
             <button
               onClick={handleDownloadPdf}
               disabled={isGeneratingPdf}
-              className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-sm transition-colors"
+              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 text-xs font-semibold shadow-xs transition-colors"
             >
-              <Download className="w-4 h-4" />
-              <span>{isGeneratingPdf ? 'Generating PDF...' : 'Export PDF'}</span>
+              <Download className="w-3.5 h-3.5" />
+              <span>{isGeneratingPdf ? 'Compiling...' : 'Export PDF'}</span>
             </button>
             <button
               onClick={() => {
@@ -353,57 +323,55 @@ export default function VideoAnalyzerView({
                 setFilePreviewUrl(null);
                 setVideoUrl('');
               }}
-              className="flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 text-xs font-medium transition-colors"
+              className="flex items-center space-x-1 px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>New Video</span>
+              <span>New Analysis</span>
             </button>
           </div>
         )}
       </div>
 
-      {/* ------------------------------------------------------------- */}
-      {/* 1. INPUT FORM (Upload or Link) - Visible when idle or selecting */}
-      {/* ------------------------------------------------------------- */}
+      {/* 1. INPUT FORM (Upload or Link) */}
       {status === 'idle' && (
-        <div className="space-y-6">
+        <div className="space-y-4 max-w-2xl mx-auto">
           
-          {/* Method Selection Tabs */}
+          {/* Method Segment Toggle */}
           <div className="flex justify-center">
-            <div className="inline-flex p-1.5 rounded-2xl bg-slate-200/80 dark:bg-slate-800/80 border border-slate-300/60 dark:border-slate-700/60 text-xs font-semibold shadow-inner">
+            <div className="inline-flex p-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium">
               <button
                 onClick={() => setInputMethod('upload')}
-                className={`flex items-center space-x-2 px-5 py-2.5 rounded-xl transition-all ${
+                className={`flex items-center space-x-1.5 px-4 py-1.5 rounded-md transition-colors ${
                   inputMethod === 'upload'
-                    ? 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 font-semibold shadow-2xs'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
-                <Upload className="w-4 h-4" />
-                <span>Method A: Upload Video File</span>
+                <Upload className="w-3.5 h-3.5" />
+                <span>Upload Video File</span>
               </button>
               <button
                 onClick={() => setInputMethod('link')}
-                className={`flex items-center space-x-2 px-5 py-2.5 rounded-xl transition-all ${
+                className={`flex items-center space-x-1.5 px-4 py-1.5 rounded-md transition-colors ${
                   inputMethod === 'link'
-                    ? 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 font-semibold shadow-2xs'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
-                <LinkIcon className="w-4 h-4" />
-                <span>Method B: Paste Video Link</span>
+                <LinkIcon className="w-3.5 h-3.5" />
+                <span>Video Link / URL</span>
               </button>
             </div>
           </div>
 
           {/* Error Banner */}
           {errorMessage && (
-            <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs flex items-start space-x-3">
-              <AlertCircle className="w-5 h-5 flex-shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" />
-              <div className="space-y-1">
+            <div className="p-3.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-800 dark:text-rose-200 text-xs flex items-start space-x-2.5">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" />
+              <div>
                 <p className="font-semibold">{errorMessage}</p>
-                <p className="text-[11px] opacity-80">
-                  Tip: If an online video link cannot be accessed due to platform restrictions, download the video file and upload it directly.
+                <p className="text-[11px] opacity-80 mt-0.5">
+                  Tip: If an external video URL cannot be accessed due to platform restrictions, please upload the video file directly.
                 </p>
               </div>
             </div>
@@ -417,12 +385,12 @@ export default function VideoAnalyzerView({
                 onDragLeave={handleDrag}
                 onDragOver={handleDrag}
                 onDrop={handleDrop}
-                className={`relative border-2 border-dashed rounded-2xl p-8 sm:p-12 text-center transition-all cursor-pointer ${
-                  dragActive
-                    ? 'border-rose-500 bg-rose-50/50 dark:bg-rose-950/20'
-                    : 'border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 bg-slate-50/50 dark:bg-slate-900/40'
-                }`}
                 onClick={() => document.getElementById('video-file-input')?.click()}
+                className={`border-2 border-dashed rounded-xl p-8 text-center transition-colors cursor-pointer ${
+                  dragActive
+                    ? 'border-zinc-900 bg-zinc-50 dark:border-zinc-400 dark:bg-zinc-800/40'
+                    : 'border-zinc-300 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-600 bg-white dark:bg-zinc-900'
+                }`}
               >
                 <input
                   id="video-file-input"
@@ -432,61 +400,54 @@ export default function VideoAnalyzerView({
                   onChange={handleFileChange}
                 />
                 
-                <div className="flex flex-col items-center justify-center space-y-3">
-                  <div className="w-14 h-14 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shadow-inner">
-                    <Video className="w-7 h-7" />
+                <div className="space-y-2 max-w-sm mx-auto">
+                  <div className="w-10 h-10 mx-auto rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 flex items-center justify-center">
+                    <Upload className="w-5 h-5" />
                   </div>
-                  <div className="space-y-1">
-                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                      {selectedFile ? selectedFile.name : 'Drag & drop your video here, or browse files'}
+                  <div>
+                    <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                      {selectedFile ? selectedFile.name : 'Click to upload or drag and drop video'}
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Supported formats: <b>MP4, MOV, WEBM, MKV</b> &bull; Maximum size: <b>500 MB</b>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      MP4, MOV, WEBM, or MKV &bull; Max 500 MB
                     </p>
                   </div>
+
                   {selectedFile && fileMetadata && (
-                    <div className="inline-flex items-center space-x-3 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-medium">
-                      <span>Size: {fileMetadata.sizeMb} MB</span>
-                      <span>&bull;</span>
-                      <span>Duration: {formatTime(fileMetadata.duration)}</span>
-                      <span>&bull;</span>
-                      <span>Resolution: {fileMetadata.width}x{fileMetadata.height}</span>
+                    <div className="pt-2 text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
+                      Size: {fileMetadata.sizeMb} MB &bull; Duration: {formatTime(fileMetadata.duration)} &bull; {fileMetadata.width}x{fileMetadata.height}
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* Video Preview & Submit Button */}
               {selectedFile && filePreviewUrl && (
-                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Video Preview:
-                    </span>
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    <span>Preview</span>
                     <button
                       onClick={() => {
                         setSelectedFile(null);
                         setFilePreviewUrl(null);
                         setFileMetadata(null);
                       }}
-                      className="text-xs text-rose-600 hover:text-rose-700 font-medium"
+                      className="text-zinc-500 hover:text-rose-600 transition-colors"
                     >
-                      Remove File
+                      Clear
                     </button>
                   </div>
                   <video
                     src={filePreviewUrl}
                     controls
-                    className="w-full max-h-72 rounded-xl bg-black object-contain"
+                    className="w-full max-h-64 rounded-lg bg-black object-contain"
                   />
-                  <div className="flex justify-end space-x-3">
+                  <div className="flex justify-end pt-1">
                     <button
                       onClick={handleUploadSubmit}
                       disabled={isSubmitting}
-                      className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-700 hover:to-amber-700 text-white font-semibold text-xs shadow-md shadow-rose-500/20 flex items-center justify-center space-x-2 transition-all"
+                      className="px-4 py-2 rounded-md bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 text-xs font-semibold transition-colors"
                     >
-                      <Sparkles className="w-4 h-4" />
-                      <span>Start AI Video Analysis</span>
+                      {isSubmitting ? 'Submitting...' : 'Analyze Video File'}
                     </button>
                   </div>
                 </div>
@@ -494,51 +455,43 @@ export default function VideoAnalyzerView({
             </div>
           )}
 
-          {/* Method B: Paste Video Link */}
+          {/* Method B: Video Link / URL */}
           {inputMethod === 'link' && (
-            <div className="p-6 sm:p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-5">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6 space-y-4">
               <div className="space-y-1">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Analyze Video from Public URL
+                <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  Analyze Public Video Link
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Paste a publicly accessible video link from YouTube, lectures, seminars, or direct video streams.
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Paste a publicly accessible URL from YouTube, lectures, or direct video streams.
                 </p>
               </div>
 
-              <form onSubmit={handleLinkSubmit} className="space-y-4">
+              <form onSubmit={handleLinkSubmit} className="space-y-3">
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                    <LinkIcon className="w-4 h-4" />
-                  </div>
+                  <LinkIcon className="w-4 h-4 absolute left-3 top-2.5 text-zinc-400" />
                   <input
                     type="url"
                     value={videoUrl}
                     onChange={(e) => setVideoUrl(e.target.value)}
-                    placeholder="Paste your video URL here (e.g. https://www.youtube.com/watch?v=...)"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-xs placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    placeholder="https://www.youtube.com/watch?v=..."
+                    className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-zinc-500"
                     required
                   />
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-xs space-y-1">
-                  <div className="flex items-center space-x-1.5 font-semibold">
-                    <ShieldCheck className="w-4 h-4 text-amber-600" />
-                    <span>Security &amp; Access Compliance</span>
-                  </div>
-                  <p className="text-[11px] opacity-90">
-                    Our backend strictly enforces SSRF protection and will not bypass DRM, passwords, or private permissions. If a video is gated or blocked, please upload the video file directly above.
-                  </p>
+                <div className="flex items-start space-x-2 p-2.5 rounded-md bg-zinc-50 dark:bg-zinc-800/50 text-[11px] text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-750">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                  <span>Strict SSRF validation protects private subnets and credentials. DRM/paywalled videos cannot be extracted.</span>
                 </div>
 
-                <div className="flex justify-end">
+                <div className="flex justify-end pt-1">
                   <button
                     type="submit"
                     disabled={isSubmitting || !videoUrl.trim()}
-                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-700 hover:to-amber-700 text-white font-semibold text-xs shadow-md shadow-rose-500/20 flex items-center justify-center space-x-2 transition-all disabled:opacity-50"
+                    className="px-4 py-2 rounded-md bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 text-xs font-semibold transition-colors disabled:opacity-50"
                   >
-                    <Sparkles className="w-4 h-4" />
-                    <span>Analyze Video Link</span>
+                    {isSubmitting ? 'Verifying...' : 'Analyze Video URL'}
                   </button>
                 </div>
               </form>
@@ -548,172 +501,100 @@ export default function VideoAnalyzerView({
         </div>
       )}
 
-      {/* ------------------------------------------------------------- */}
-      {/* 2. PROCESSING STATE (Progress Bar & Telemetry) */}
-      {/* ------------------------------------------------------------- */}
+      {/* 2. PROCESSING MONITOR */}
       {status === 'processing' && (
-        <div className="p-8 sm:p-12 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-6">
-          <div className="w-16 h-16 mx-auto rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shadow-lg shadow-rose-500/10">
-            <Sparkles className="w-8 h-8 animate-spin" />
+        <div className="max-w-md mx-auto py-12 text-center space-y-5">
+          <div className="w-10 h-10 mx-auto rounded-lg bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+            <Film className="w-5 h-5 text-zinc-700 dark:text-zinc-300 animate-pulse" />
           </div>
 
-          <div className="space-y-2 max-w-md mx-auto">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              AI Video Understanding in Progress
+          <div className="space-y-1">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              Processing Video Analysis
             </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              {progressMessage || 'Inspecting video frames and speech tracks...'}
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              {progressMessage || 'Probing media streams and extracting keyframes...'}
             </p>
           </div>
 
-          {/* Progress Bar */}
-          <div className="max-w-md mx-auto space-y-1.5">
-            <div className="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div className="space-y-1.5 text-left">
+            <div className="w-full bg-zinc-200 dark:bg-zinc-800 rounded-full h-2 overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-rose-500 to-amber-500 transition-all duration-500 rounded-full"
-                style={{ width: `${Math.max(progress, 5)}%` }}
+                className="bg-zinc-900 dark:bg-zinc-100 h-full rounded-full transition-all duration-300"
+                style={{ width: `${Math.max(progress, 6)}%` }}
               />
             </div>
-            <div className="flex justify-between text-[11px] text-slate-500">
+            <div className="flex justify-between text-[11px] font-mono text-zinc-400">
               <span>{progress}% complete</span>
               <span>100% Local GPU Accelerated</span>
             </div>
           </div>
-
-          {/* Pipeline Stage Indicators */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl mx-auto pt-4 text-left">
-            <div className={`p-3 rounded-xl border text-xs ${
-              progress >= 15 ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-500'
-            }`}>
-              <p className="font-semibold flex items-center space-x-1">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>1. Acquisition</span>
-              </p>
-              <p className="text-[10px] opacity-75 mt-0.5">Media probe &amp; decode</p>
-            </div>
-
-            <div className={`p-3 rounded-xl border text-xs ${
-              progress >= 40 ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-500'
-            }`}>
-              <p className="font-semibold flex items-center space-x-1">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>2. Speech ASR</span>
-              </p>
-              <p className="text-[10px] opacity-75 mt-0.5">Whisper CUDA float16</p>
-            </div>
-
-            <div className={`p-3 rounded-xl border text-xs ${
-              progress >= 65 ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-500'
-            }`}>
-              <p className="font-semibold flex items-center space-x-1">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>3. Vision Probe</span>
-              </p>
-              <p className="text-[10px] opacity-75 mt-0.5">OpenCV keyframes</p>
-            </div>
-
-            <div className={`p-3 rounded-xl border text-xs ${
-              progress >= 90 ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-500'
-            }`}>
-              <p className="font-semibold flex items-center space-x-1">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>4. AI Synthesis</span>
-              </p>
-              <p className="text-[10px] opacity-75 mt-0.5">Ollama Qwen 2.5</p>
-            </div>
-          </div>
         </div>
       )}
 
-      {/* ------------------------------------------------------------- */}
       {/* 3. ERROR STATE */}
-      {/* ------------------------------------------------------------- */}
       {status === 'error' && (
-        <div className="p-8 rounded-2xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 text-center space-y-4">
-          <div className="w-12 h-12 mx-auto rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-600 flex items-center justify-center">
-            <AlertCircle className="w-6 h-6" />
-          </div>
+        <div className="max-w-md mx-auto py-8 text-center space-y-4 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6">
+          <AlertCircle className="w-8 h-8 text-rose-600 mx-auto" />
           <div className="space-y-1">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">Analysis Failed</h3>
-            <p className="text-xs text-rose-600 dark:text-rose-400 max-w-md mx-auto">
-              {errorMessage || 'An error occurred during video analysis.'}
-            </p>
+            <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Video Analysis Failed</h3>
+            <p className="text-xs text-rose-600 dark:text-rose-400">{errorMessage}</p>
           </div>
-          <div className="flex justify-center space-x-3 pt-2">
-            <button
-              onClick={() => {
-                setStatus('idle');
-                setErrorMessage(null);
-              }}
-              className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
-            >
-              Try Again
-            </button>
-            {onBack && (
-              <button
-                onClick={onBack}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-medium"
-              >
-                Go Home
-              </button>
-            )}
-          </div>
+          <button
+            onClick={() => setStatus('idle')}
+            className="px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold"
+          >
+            Try Again
+          </button>
         </div>
       )}
 
-      {/* ------------------------------------------------------------- */}
-      {/* 4. COMPLETED ANALYSIS RESULTS VIEW */}
-      {/* ------------------------------------------------------------- */}
+      {/* 4. COMPLETED RESULTS (Linear/Notion-Style Document View) */}
       {status === 'completed' && (
         <div className="space-y-6">
-
-          {/* Interactive Video Player & Header Bar */}
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
+          
+          {/* Top Video Stage Bar */}
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 shadow-2xs">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
               
-              {/* Left: Video Player */}
-              <div className="lg:col-span-5">
+              <div className="lg:col-span-5 aspect-video bg-black rounded-lg overflow-hidden">
                 <video
                   ref={videoPlayerRef}
                   src={sessionId ? getVideoStreamUrl(sessionId) : (filePreviewUrl || '')}
                   controls
-                  className="w-full aspect-video rounded-xl bg-black object-contain shadow-inner"
+                  className="w-full h-full object-contain"
                 />
               </div>
 
-              {/* Right: Video Overview Card */}
-              <div className="lg:col-span-7 space-y-3">
+              <div className="lg:col-span-7 space-y-2.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
                     {overview.category || 'General Video'}
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
                     Language: {overview.language?.toUpperCase() || 'EN'}
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
                     Duration: {overview.duration_formatted || formatTime(sessionData?.duration)}
                   </span>
                 </div>
 
-                <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white leading-tight">
+                <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 leading-snug">
                   {overview.title || sessionData?.title || 'Video Analysis Session'}
                 </h2>
 
-                <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-3">
-                  {overview.short_overview || summary.short_summary || 'Multi-dimensional AI analysis completed.'}
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-3 leading-relaxed">
+                  {overview.short_overview || summary.short_summary || 'Multi-dimensional analysis completed.'}
                 </p>
 
-                {/* Telemetry pill */}
                 {va.telemetry && (
-                  <div className="flex items-center space-x-2 text-[11px] text-slate-500 dark:text-slate-400 pt-1">
-                    <Cpu className="w-3.5 h-3.5 text-emerald-500" />
+                  <div className="flex items-center space-x-2 text-[11px] text-zinc-400 pt-1">
+                    <Cpu className="w-3 h-3 text-emerald-500" />
                     <span>Processed in <b>{((va.telemetry.total_ms || 0) / 1000).toFixed(1)}s</b></span>
                     <span>&bull;</span>
                     <span>Whisper: {((va.telemetry.asr_ms || 0) / 1000).toFixed(1)}s</span>
                     <span>&bull;</span>
                     <span>Vision: {((va.telemetry.vision_ms || 0) / 1000).toFixed(1)}s</span>
-                    <span>&bull;</span>
-                    <span>Ollama: {((va.telemetry.llm_ms || 0) / 1000).toFixed(1)}s</span>
                   </div>
                 )}
               </div>
@@ -721,32 +602,30 @@ export default function VideoAnalyzerView({
             </div>
           </div>
 
-          {/* Navigation Tabs (6 Sections) */}
-          <div className="flex overflow-x-auto no-scrollbar border-b border-slate-200 dark:border-slate-800 gap-1 pb-1">
+          {/* Clean Horizontal Tab Bar */}
+          <div className="flex overflow-x-auto border-b border-zinc-200 dark:border-zinc-800 gap-1 text-xs">
             {[
-              { id: 'overview', label: 'Overview', icon: BookOpen },
-              { id: 'transcript', label: 'Transcript', icon: FileText, count: transcriptSegments.length },
-              { id: 'summary', label: 'Detailed Summary', icon: List },
-              { id: 'purpose', label: 'Purpose & Communication', icon: Layers },
-              { id: 'visual', label: 'Visual Keyframes', icon: Eye, count: visualAnalysis.keyframes?.length },
-              { id: 'learning', label: 'Learning Content', icon: HelpCircle }
+              { id: 'overview', label: 'Overview' },
+              { id: 'transcript', label: 'Transcript', count: transcriptSegments.length },
+              { id: 'summary', label: 'Detailed Summary' },
+              { id: 'purpose', label: 'Intent & Grounding' },
+              { id: 'visual', label: 'Keyframes', count: visualAnalysis.keyframes?.length },
+              { id: 'learning', label: 'Study Content' }
             ].map((tab) => {
-              const Icon = tab.icon;
               const isActive = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center space-x-1.5 px-4 py-2.5 rounded-xl font-medium text-xs whitespace-nowrap transition-all ${
+                  className={`flex items-center space-x-1.5 px-3.5 py-2 font-medium border-b-2 transition-colors whitespace-nowrap ${
                     isActive
-                      ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/60'
+                      ? 'border-zinc-900 dark:border-zinc-100 text-zinc-950 dark:text-zinc-100 font-semibold'
+                      : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
                   <span>{tab.label}</span>
                   {tab.count != null && (
-                    <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
                       {tab.count}
                     </span>
                   )}
@@ -755,178 +634,110 @@ export default function VideoAnalyzerView({
             })}
           </div>
 
-          {/* --------------------------------------------------------- */}
           {/* TAB 1: OVERVIEW */}
-          {/* --------------------------------------------------------- */}
           {activeTab === 'overview' && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              
-              <div className="md:col-span-2 space-y-4">
-                <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center space-x-2">
-                    <Sparkles className="w-4 h-4 text-rose-500" />
-                    <span>Executive Overview</span>
-                  </h3>
-                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
-                    {overview.short_overview || summary.short_summary || 'No overview generated.'}
-                  </p>
-                </div>
+            <div className="space-y-4">
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 space-y-2">
+                <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">
+                  Executive Summary
+                </h3>
+                <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line">
+                  {overview.short_overview || summary.short_summary || 'No overview available.'}
+                </p>
+              </div>
 
-                <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center space-x-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                    <span>Key Takeaways</span>
+              {summary.key_takeaways && summary.key_takeaways.length > 0 && (
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 space-y-3">
+                  <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">
+                    Key Takeaways
                   </h3>
                   <ul className="space-y-2">
-                    {(summary.key_takeaways || []).map((point, idx) => (
-                      <li key={idx} className="flex items-start space-x-2 text-xs text-slate-700 dark:text-slate-300">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 flex-shrink-0" />
+                    {summary.key_takeaways.map((point, idx) => (
+                      <li key={idx} className="flex items-start space-x-2 text-xs text-zinc-700 dark:text-zinc-300">
+                        <span className="w-1.5 h-1.5 rounded-full bg-zinc-900 dark:bg-zinc-100 mt-1.5 shrink-0" />
                         <span>{point}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
-              </div>
-
-              {/* Sidebar Details */}
-              <div className="space-y-4">
-                <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
-                  <h4 className="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px]">
-                    Video Metadata
-                  </h4>
-                  <div className="space-y-2 text-slate-600 dark:text-slate-400">
-                    <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                      <span>Category</span>
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">{overview.category || 'N/A'}</span>
-                    </div>
-                    <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                      <span>Primary Language</span>
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">{overview.language || 'N/A'}</span>
-                    </div>
-                    <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                      <span>Duration</span>
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">{overview.duration_formatted || 'N/A'}</span>
-                    </div>
-                    <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                      <span>Keyframes Extracted</span>
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">{visualAnalysis.keyframe_count || 0}</span>
-                    </div>
-                    <div className="flex justify-between py-1">
-                      <span>Speech Segments</span>
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">{transcriptSegments.length}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-gradient-to-tr from-rose-50 to-amber-50 dark:from-rose-950/30 dark:to-amber-950/30 border border-rose-200 dark:border-rose-900/50 space-y-2 text-xs">
-                  <p className="font-semibold text-rose-900 dark:text-rose-200">
-                    Ready to Study or Share?
-                  </p>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Export comprehensive notes with timestamped transcript and visual summaries as a PDF document.
-                  </p>
-                  <button
-                    onClick={handleDownloadPdf}
-                    disabled={isGeneratingPdf}
-                    className="w-full mt-2 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs shadow-sm transition-colors flex items-center justify-center space-x-1.5"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Download PDF Notes</span>
-                  </button>
-                </div>
-              </div>
-
+              )}
             </div>
           )}
 
-          {/* --------------------------------------------------------- */}
-          {/* TAB 2: COMPLETE TRANSCRIPTION */}
-          {/* --------------------------------------------------------- */}
+          {/* TAB 2: TRANSCRIPT */}
           {activeTab === 'transcript' && (
-            <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-              
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
-                <div className="relative flex-1 min-w-[200px]">
-                  <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 space-y-4">
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-zinc-100 dark:border-zinc-800">
+                <div className="relative flex-1 max-w-sm">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-zinc-400" />
                   <input
                     type="text"
                     value={transcriptSearch}
                     onChange={(e) => setTranscriptSearch(e.target.value)}
                     placeholder="Search in transcript..."
-                    className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                    className="w-full pl-8.5 pr-3 py-1.5 rounded-md bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
                   />
                 </div>
 
-                <div className="flex items-center space-x-2">
-                  <button
-                    onClick={() => copyToClipboard(transcription.full_transcript || '', 'full_transcript')}
-                    className="flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 text-xs font-medium"
-                  >
-                    {copiedKey === 'full_transcript' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedKey === 'full_transcript' ? 'Copied' : 'Copy All'}</span>
-                  </button>
-                </div>
+                <button
+                  onClick={() => copyToClipboard(transcription.full_transcript || '', 'transcript')}
+                  className="flex items-center space-x-1.5 px-3 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 font-medium transition-colors"
+                >
+                  {copiedKey === 'transcript' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedKey === 'transcript' ? 'Copied' : 'Copy Full Transcript'}</span>
+                </button>
               </div>
 
-              {/* Timestamped Segments */}
-              <div className="space-y-2 max-h-[600px] overflow-y-auto pr-2">
+              <div className="space-y-1.5 max-h-[500px] overflow-y-auto pr-1">
                 {filteredSegments.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-6 text-center">No matching speech segments found.</p>
+                  <p className="text-xs text-zinc-500 py-6 text-center">No matching speech segments found.</p>
                 ) : (
                   filteredSegments.map((seg, idx) => (
                     <div
                       key={idx}
                       onClick={() => seekVideoTo(seg.start)}
-                      className="p-3 rounded-xl hover:bg-rose-50/50 dark:hover:bg-rose-950/20 border border-transparent hover:border-rose-200 dark:hover:border-rose-900/40 cursor-pointer transition-all flex items-start space-x-3 group"
+                      className="p-2 rounded-md hover:bg-zinc-50 dark:hover:bg-zinc-800/60 cursor-pointer flex items-start space-x-3 transition-colors"
                     >
-                      <button
-                        className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 group-hover:bg-rose-100 dark:group-hover:bg-rose-900/60 text-slate-600 dark:text-slate-300 group-hover:text-rose-600 dark:group-hover:text-rose-300 text-[11px] font-mono font-medium flex-shrink-0"
-                      >
+                      <span className="font-mono text-[11px] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 shrink-0">
                         {formatTime(seg.start)}
-                      </button>
-                      <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed flex-1">
+                      </span>
+                      <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed">
                         {seg.text}
                       </p>
                     </div>
                   ))
                 )}
               </div>
-
             </div>
           )}
 
-          {/* --------------------------------------------------------- */}
-          {/* TAB 3: DETAILED SUMMARY */}
-          {/* --------------------------------------------------------- */}
+          {/* TAB 3: SUMMARY */}
           {activeTab === 'summary' && (
-            <div className="space-y-6">
-              
-              <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center space-x-2">
-                  <Sparkles className="w-4 h-4 text-rose-500" />
-                  <span>Comprehensive Summary</span>
+            <div className="space-y-4">
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 space-y-2">
+                <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">
+                  Comprehensive Summary
                 </h3>
-                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+                <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line">
                   {summary.detailed_summary || summary.short_summary || 'No summary available.'}
                 </p>
               </div>
 
-              {/* Topic-Wise Breakdown */}
               {summary.topic_wise_summary && summary.topic_wise_summary.length > 0 && (
                 <div className="space-y-3">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Topic-by-Topic Breakdown
+                  <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">
+                    Topic Breakdown
                   </h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {summary.topic_wise_summary.map((t, idx) => (
                       <div
                         key={idx}
-                        className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2"
+                        className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 space-y-1.5"
                       >
-                        <h4 className="text-xs font-bold text-rose-600 dark:text-rose-400">
+                        <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                           {t.topic}
                         </h4>
-                        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                        <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
                           {t.content}
                         </p>
                       </div>
@@ -934,191 +745,125 @@ export default function VideoAnalyzerView({
                   </div>
                 </div>
               )}
+            </div>
+          )}
 
-              {/* Important Points */}
-              {summary.important_points && summary.important_points.length > 0 && (
-                <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Important Points Highlighted
-                  </h3>
+          {/* TAB 4: INTENT & EVIDENCE GROUNDING */}
+          {activeTab === 'purpose' && (
+            <div className="space-y-4">
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 space-y-3">
+                <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">
+                  Video Purpose Breakdown
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 space-y-1">
+                    <span className="font-semibold text-zinc-900 dark:text-zinc-100">Objective:</span>
+                    <p className="text-zinc-600 dark:text-zinc-400">{purpose.main_objective || 'N/A'}</p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 space-y-1">
+                    <span className="font-semibold text-zinc-900 dark:text-zinc-100">Target Audience:</span>
+                    <p className="text-zinc-600 dark:text-zinc-400">{purpose.intended_audience || 'General'}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Grounded Creator Communication (Strict Evidence Separation) */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                
+                {/* Explicitly Stated Messages */}
+                <div className="bg-white dark:bg-zinc-900 border border-emerald-200 dark:border-emerald-900/60 rounded-xl p-4 space-y-3">
+                  <div className="flex items-center space-x-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <h4 className="text-xs font-semibold text-emerald-900 dark:text-emerald-200 uppercase tracking-wider">
+                      Explicitly Stated by Creator
+                    </h4>
+                  </div>
+                  <p className="text-[11px] text-zinc-500">
+                    Direct claims made verbatim in the audio transcript or slides:
+                  </p>
                   <ul className="space-y-2">
-                    {summary.important_points.map((pt, idx) => (
-                      <li key={idx} className="flex items-start space-x-2 text-xs text-slate-700 dark:text-slate-300">
-                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500 mt-1.5 flex-shrink-0" />
-                        <span>{pt}</span>
+                    {(creatorComm.explicitly_stated_messages || []).map((msg, idx) => (
+                      <li key={idx} className="p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-800/50 text-xs text-zinc-800 dark:text-zinc-200 space-y-1">
+                        <p>{msg.message}</p>
+                        {msg.evidence && (
+                          <p className="text-[10px] text-emerald-600 dark:text-emerald-400 italic">
+                            Evidence: "{msg.evidence}"
+                          </p>
+                        )}
                       </li>
                     ))}
                   </ul>
                 </div>
-              )}
 
-            </div>
-          )}
-
-          {/* --------------------------------------------------------- */}
-          {/* TAB 4: PURPOSE & CREATOR COMMUNICATION */}
-          {/* --------------------------------------------------------- */}
-          {activeTab === 'purpose' && (
-            <div className="space-y-6">
-              
-              {/* Section 1: Purpose of Video */}
-              <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center space-x-2">
-                  <Layers className="w-4 h-4 text-rose-500" />
-                  <span>Purpose of the Video</span>
-                </h3>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 space-y-1">
-                    <span className="font-semibold text-rose-600 dark:text-rose-400">Why It Was Created:</span>
-                    <p className="text-slate-700 dark:text-slate-300">{purpose.why_created || 'Not specified'}</p>
+                {/* AI Inferred Messages */}
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-xl p-4 space-y-3">
+                  <div className="flex items-center space-x-2">
+                    <Layers className="w-4 h-4 text-zinc-600 dark:text-zinc-400" />
+                    <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">
+                      AI-Inferred Subtext &amp; Motives
+                    </h4>
                   </div>
-                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 space-y-1">
-                    <span className="font-semibold text-rose-600 dark:text-rose-400">Main Objective:</span>
-                    <p className="text-slate-700 dark:text-slate-300">{purpose.main_objective || 'Not specified'}</p>
-                  </div>
-                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 space-y-1">
-                    <span className="font-semibold text-rose-600 dark:text-rose-400">Core Problem Solved:</span>
-                    <p className="text-slate-700 dark:text-slate-300">{purpose.problem_addressed || 'Not specified'}</p>
-                  </div>
-                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 space-y-1">
-                    <span className="font-semibold text-rose-600 dark:text-rose-400">Intended Audience:</span>
-                    <p className="text-slate-700 dark:text-slate-300">{purpose.intended_audience || 'General'}</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Section 2: Creator Communication & Evidence-Grounded Separation */}
-              <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-5">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Creator Communication &amp; Intent
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Central message: <b className="text-slate-800 dark:text-slate-200">{creatorComm.central_message || 'N/A'}</b>
+                  <p className="text-[11px] text-zinc-500">
+                    Carefully reasoned subtext derived from context and presentation tone:
                   </p>
+                  <ul className="space-y-2">
+                    {(creatorComm.ai_inferred_messages || []).map((msg, idx) => (
+                      <li key={idx} className="p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-800/50 text-xs text-zinc-800 dark:text-zinc-200 space-y-1">
+                        <p>{msg.message}</p>
+                        {msg.reasoning && (
+                          <p className="text-[10px] text-zinc-500 italic">
+                            Reasoning: {msg.reasoning}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
 
-                {/* Explicit vs Inferred Comparison Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  
-                  {/* Card 1: Explicitly Stated Messages */}
-                  <div className="p-4 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 space-y-3">
-                    <div className="flex items-center space-x-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                      <h4 className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
-                        Explicitly Stated by Creator
-                      </h4>
-                    </div>
-                    <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
-                      Verifiable statements and claims made directly in speech or presentation slides:
-                    </p>
-                    <ul className="space-y-2">
-                      {(creatorComm.explicitly_stated_messages || []).map((msg, idx) => (
-                        <li key={idx} className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-emerald-100 dark:border-emerald-900 text-xs text-slate-800 dark:text-slate-200 space-y-1">
-                          <p>{msg.message}</p>
-                          {msg.evidence && (
-                            <p className="text-[10px] text-emerald-600 dark:text-emerald-400 italic">
-                              Evidence: "{msg.evidence}"
-                            </p>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  {/* Card 2: AI-Inferred Messages */}
-                  <div className="p-4 rounded-xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-800 space-y-3">
-                    <div className="flex items-center space-x-2">
-                      <Sparkles className="w-4 h-4 text-purple-600" />
-                      <h4 className="text-xs font-bold text-purple-900 dark:text-purple-200">
-                        AI-Inferred Messages &amp; Subtext
-                      </h4>
-                    </div>
-                    <p className="text-[11px] text-purple-700 dark:text-purple-400">
-                      Analytical synthesis of underlying motives, tone, and strategic intent:
-                    </p>
-                    <ul className="space-y-2">
-                      {(creatorComm.ai_inferred_messages || []).map((msg, idx) => (
-                        <li key={idx} className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-purple-100 dark:border-purple-900 text-xs text-slate-800 dark:text-slate-200 space-y-1">
-                          <p>{msg.message}</p>
-                          {msg.reasoning && (
-                            <p className="text-[10px] text-purple-600 dark:text-purple-400 italic">
-                              Reasoning: {msg.reasoning}
-                            </p>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50">
-                    <span className="font-semibold text-slate-700 dark:text-slate-300">Desired Understanding:</span>
-                    <p className="text-slate-600 dark:text-slate-400 mt-0.5">{creatorComm.desired_understanding || 'N/A'}</p>
-                  </div>
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50">
-                    <span className="font-semibold text-slate-700 dark:text-slate-300">Expected Action:</span>
-                    <p className="text-slate-600 dark:text-slate-400 mt-0.5">{creatorComm.expected_action || 'N/A'}</p>
-                  </div>
-                </div>
               </div>
-
             </div>
           )}
 
-          {/* --------------------------------------------------------- */}
-          {/* TAB 5: VISUAL KEYFRAMES & SCENE CHANGES */}
-          {/* --------------------------------------------------------- */}
+          {/* TAB 5: VISUAL KEYFRAMES */}
           {activeTab === 'visual' && (
-            <div className="space-y-4">
+            <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Visual Video Keyframes &amp; Scene Timeline
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Sampled at key transitions and scene changes. Click any frame to seek the video to that timestamp.
-                  </p>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800">
+                <p className="text-xs text-zinc-500">
+                  Sampled at visual transitions. Click any keyframe to seek the video.
+                </p>
+                <span className="text-[11px] font-mono text-zinc-500">
                   {visualAnalysis.keyframes?.length || 0} Keyframes
                 </span>
               </div>
 
-              {/* Keyframes Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {(visualAnalysis.keyframes || []).map((kf, idx) => (
                   <div
                     key={idx}
                     onClick={() => seekVideoTo(kf.timestamp_seconds)}
-                    className="group rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden hover:shadow-md hover:border-rose-300 dark:hover:border-rose-800 transition-all cursor-pointer"
+                    className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-hidden hover:border-zinc-400 dark:hover:border-zinc-600 transition-colors cursor-pointer"
                   >
-                    <div className="relative aspect-video bg-black overflow-hidden">
+                    <div className="relative aspect-video bg-black">
                       <img
                         src={getFrameImageUrl(sessionId, kf.filename)}
-                        alt={`Scene at ${kf.timestamp_formatted}`}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        onError={(e) => {
-                          e.target.style.display = 'none';
-                        }}
+                        alt={`Frame at ${kf.timestamp_formatted}`}
+                        className="w-full h-full object-cover"
+                        onError={(e) => { e.target.style.display = 'none'; }}
                       />
-                      <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/70 text-white font-mono text-[10px] font-semibold">
+                      <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-white font-mono text-[10px]">
                         {kf.timestamp_formatted}
                       </div>
-                      <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-rose-600/90 text-white text-[10px] font-semibold">
+                      <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-zinc-900/90 text-zinc-200 text-[10px] font-medium">
                         {kf.scene_type}
                       </div>
                     </div>
 
-                    <div className="p-3.5 space-y-1.5 text-xs">
-                      <p className="font-semibold text-slate-800 dark:text-slate-200 line-clamp-1">
+                    <div className="p-2.5 text-xs space-y-1">
+                      <p className="font-medium text-zinc-800 dark:text-zinc-200 truncate">
                         {kf.description}
                       </p>
                       {kf.correlated_transcript && (
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 italic">
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1 italic">
                           "{kf.correlated_transcript}"
                         </p>
                       )}
@@ -1129,63 +874,36 @@ export default function VideoAnalyzerView({
             </div>
           )}
 
-          {/* --------------------------------------------------------- */}
-          {/* TAB 6: LEARNING CONTENT */}
-          {/* --------------------------------------------------------- */}
+          {/* TAB 6: STUDY CONTENT */}
           {activeTab === 'learning' && (
-            <div className="space-y-6">
-              
-              {/* Definitions */}
+            <div className="space-y-4">
               {learning.definitions && learning.definitions.length > 0 && (
-                <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center space-x-2">
-                    <BookOpen className="w-4 h-4 text-rose-500" />
-                    <span>Key Definitions</span>
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 space-y-3">
+                  <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">
+                    Key Definitions
                   </h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                     {learning.definitions.map((def, idx) => (
-                      <div key={idx} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 space-y-1 text-xs">
-                        <span className="font-bold text-rose-600 dark:text-rose-400">{def.term}</span>
-                        <p className="text-slate-700 dark:text-slate-300">{def.definition}</p>
+                      <div key={idx} className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 space-y-1">
+                        <span className="font-semibold text-zinc-900 dark:text-zinc-100">{def.term}</span>
+                        <p className="text-zinc-600 dark:text-zinc-400">{def.definition}</p>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
 
-              {/* Core Concepts */}
-              {learning.concepts && learning.concepts.length > 0 && (
-                <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center space-x-2">
-                    <Sparkles className="w-4 h-4 text-amber-500" />
-                    <span>Core Concepts</span>
-                  </h3>
-                  <div className="space-y-2">
-                    {learning.concepts.map((c, idx) => (
-                      <div key={idx} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 space-y-1 text-xs">
-                        <span className="font-bold text-slate-800 dark:text-slate-200">{c.concept}</span>
-                        <p className="text-slate-600 dark:text-slate-400">{c.explanation}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Exam & Practice Questions */}
               {learning.possible_exam_questions && learning.possible_exam_questions.length > 0 && (
-                <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center space-x-2">
-                    <HelpCircle className="w-4 h-4 text-blue-500" />
-                    <span>Practice &amp; Exam Questions</span>
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 space-y-3">
+                  <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">
+                    Exam &amp; Practice Questions
                   </h3>
-                  <div className="space-y-2">
+                  <div className="space-y-2 text-xs">
                     {learning.possible_exam_questions.map((q, idx) => (
-                      <div key={idx} className="p-3 rounded-xl bg-blue-50/40 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/40 space-y-1 text-xs">
-                        <p className="font-semibold text-blue-900 dark:text-blue-200">
-                          Q{idx + 1}: {q.question}
-                        </p>
+                      <div key={idx} className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 space-y-1">
+                        <p className="font-semibold text-zinc-900 dark:text-zinc-100">Q{idx + 1}: {q.question}</p>
                         {q.answer && (
-                          <p className="text-slate-700 dark:text-slate-300 text-[11px] pt-1">
+                          <p className="text-zinc-600 dark:text-zinc-400 text-[11px] pt-0.5">
                             <b>Model Answer:</b> {q.answer}
                           </p>
                         )}
@@ -1194,25 +912,6 @@ export default function VideoAnalyzerView({
                   </div>
                 </div>
               )}
-
-              {/* Revision Notes */}
-              {learning.revision_notes && learning.revision_notes.length > 0 && (
-                <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center space-x-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                    <span>Revision Cheat Sheet</span>
-                  </h3>
-                  <ul className="space-y-2">
-                    {learning.revision_notes.map((note, idx) => (
-                      <li key={idx} className="flex items-start space-x-2 text-xs text-slate-700 dark:text-slate-300">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 flex-shrink-0" />
-                        <span>{note}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
             </div>
           )}
 

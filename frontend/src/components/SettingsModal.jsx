@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Cpu, HardDrive, CheckCircle, ShieldCheck, Zap, Server, RefreshCw, AlertCircle } from 'lucide-react';
+import { X, Cpu, HardDrive, CheckCircle2, ShieldCheck, Server, RefreshCw, AlertCircle } from 'lucide-react';
 import { getApiBase, setBackendUrl, testBackendConnection, fetchSettings, updateSettings } from '../services/api';
 
 export default function SettingsModal({ isOpen, onClose }) {
@@ -55,7 +55,6 @@ export default function SettingsModal({ isOpen, onClose }) {
     setSaving(true);
     setSavedSuccess(false);
     try {
-      // Save backend URL
       setBackendUrl(backendUrlInput);
 
       await updateSettings({
@@ -69,8 +68,8 @@ export default function SettingsModal({ isOpen, onClose }) {
       setTimeout(() => {
         setSavedSuccess(false);
         onClose();
-        window.location.reload(); // Refresh to bind new API base across app
-      }, 1000);
+        window.location.reload();
+      }, 800);
     } catch (err) {
       alert('Failed to save settings: ' + err.message);
     } finally {
@@ -81,163 +80,148 @@ export default function SettingsModal({ isOpen, onClose }) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl relative overflow-hidden max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg max-w-lg w-full p-6 shadow-xl relative overflow-hidden max-h-[90vh] overflow-y-auto">
         
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="font-bold text-slate-900 dark:text-white text-base">
-                AI &amp; Backend Configuration
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                100% Offline AI Engines &amp; Vercel Deployment Link
-              </p>
-            </div>
+        <div className="flex items-center justify-between pb-4 border-b border-zinc-200 dark:border-zinc-800">
+          <div>
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              Settings &amp; Configuration
+            </h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Manage local AI inference models and backend connection.
+            </p>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="p-1 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Backend Connection Box (Crucial for Vercel deployment) */}
-        <div className="mt-4 p-4 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 space-y-2.5">
+        {/* Backend Connection Box */}
+        <div className="mt-4 p-3.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 space-y-2">
           <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2 text-xs font-bold text-indigo-900 dark:text-indigo-200">
-              <Server className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              <span>Backend AI Server Connection</span>
-            </div>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 font-medium">
-              Vercel &amp; Mobile
+            <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
+              <Server className="w-3.5 h-3.5 text-zinc-500" />
+              <span>Backend API Server</span>
+            </span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400">
+              Vercel / Remote Link
             </span>
           </div>
-          <p className="text-[11px] text-indigo-700/80 dark:text-indigo-300/80">
-            When accessing from Vercel (or mobile phone), enter your live backend tunnel or IP address. Leave empty when running locally on localhost:8000.
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            When accessing the web app from Vercel or mobile devices, enter your Cloudflare tunnel or backend URL. Leave blank for local development (<code className="text-[11px] font-mono">http://localhost:8000</code>).
           </p>
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-2">
             <input
               type="text"
               value={backendUrlInput}
               onChange={(e) => setBackendUrlInput(e.target.value)}
-              placeholder="e.g. https://your-tunnel.trycloudflare.com or http://localhost:8000"
-              className="flex-1 text-xs px-3 py-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+              placeholder="e.g. https://your-tunnel.trycloudflare.com"
+              className="flex-1 text-xs px-2.5 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-500"
             />
             <button
               type="button"
               onClick={handleTestConnection}
               disabled={testingConnection}
-              className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center space-x-1 transition-all disabled:opacity-50"
+              className="px-2.5 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700 flex items-center gap-1 transition-colors disabled:opacity-50"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${testingConnection ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3 h-3 ${testingConnection ? 'animate-spin' : ''}`} />
               <span>Test</span>
             </button>
           </div>
           {testResult && (
-            <div className={`p-2 rounded-xl text-xs flex items-center space-x-1.5 ${testResult.success ? 'bg-emerald-100/80 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-rose-100/80 text-rose-800 dark:bg-rose-950 dark:text-rose-300'}`}>
+            <div className={`p-2 rounded text-xs flex items-center gap-1.5 border ${
+              testResult.success
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900'
+                : 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900'
+            }`}>
               {testResult.success ? (
                 <>
-                  <CheckCircle className="w-4 h-4 text-emerald-600" />
-                  <span>Connected! AI Engine active ({testResult.data?.hardware?.gpu || 'Ready'}).</span>
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Connected ({testResult.data?.hardware?.gpu || 'Online'}).</span>
                 </>
               ) : (
                 <>
-                  <AlertCircle className="w-4 h-4 text-rose-600" />
-                  <span>Connection failed ({testResult.error || `Status ${testResult.status}`}). Verify server is running.</span>
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
+                  <span>Failed ({testResult.error || `Status ${testResult.status}`}).</span>
                 </>
               )}
             </div>
           )}
         </div>
 
-        {/* Offline Banner */}
-        <div className="mt-4 p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 flex items-start space-x-3 text-xs text-emerald-800 dark:text-emerald-200">
-          <Zap className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0 mt-0.5" />
-          <div className="space-y-0.5">
-            <span className="font-bold">Offline-First Engine Active</span>
-            <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
-              Zero cloud APIs. No Gemini/OpenAI keys or subscriptions required. All audio, transcripts, and notes are processed and stored locally.
-            </p>
-          </div>
-        </div>
-
-        {/* Hardware Detection Box */}
+        {/* Hardware Status */}
         {hardware && (
-          <div className="mt-4 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
-            <div className="flex items-center space-x-2 font-bold text-slate-800 dark:text-slate-200">
-              <Cpu className="w-4 h-4 text-brand-600" />
-              <span>Detected Hardware Profile</span>
+          <div className="mt-3 p-3 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 text-xs space-y-1.5">
+            <div className="flex items-center gap-1.5 font-medium text-zinc-700 dark:text-zinc-300">
+              <Cpu className="w-3.5 h-3.5 text-zinc-500" />
+              <span>Host Hardware Profile</span>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 dark:text-slate-400">
-              <div><b>CPU:</b> {hardware.cpu_cores} Cores ({hardware.logical_cpus} Threads)</div>
-              <div><b>RAM:</b> {hardware.total_ram_gb} GB ({hardware.free_ram_gb} GB Available)</div>
-              <div><b>GPU:</b> {hardware.gpu_name || 'CPU Mode'}</div>
-              <div><b>VRAM:</b> {hardware.vram_mb > 0 ? `${Math.round(hardware.vram_mb/1024)} GB` : 'Integrated'}</div>
+            <div className="grid grid-cols-2 gap-2 text-[11px] text-zinc-600 dark:text-zinc-400">
+              <div><span className="font-medium text-zinc-700 dark:text-zinc-300">CPU:</span> {hardware.cpu_cores} Cores ({hardware.logical_cpus} Threads)</div>
+              <div><span className="font-medium text-zinc-700 dark:text-zinc-300">RAM:</span> {hardware.total_ram_gb} GB ({hardware.free_ram_gb} GB free)</div>
+              <div><span className="font-medium text-zinc-700 dark:text-zinc-300">GPU:</span> {hardware.gpu_name || 'CPU Mode'}</div>
+              <div><span className="font-medium text-zinc-700 dark:text-zinc-300">VRAM:</span> {hardware.vram_mb > 0 ? `${Math.round(hardware.vram_mb/1024)} GB` : 'None'}</div>
             </div>
           </div>
         )}
 
         {/* Form Body */}
-        <form onSubmit={handleSave} className="mt-4 space-y-4">
-          
-          {/* Local Speech Recognition Model */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center justify-between">
-              <span>Local Speech Recognition Engine</span>
-              <span className="text-[10px] text-emerald-600 font-medium">Faster-Whisper (Int8)</span>
-            </label>
+        <form onSubmit={handleSave} className="mt-4 space-y-3.5">
+          {/* Speech Engine */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <label className="font-medium text-zinc-700 dark:text-zinc-300">
+                Speech-to-Text Model
+              </label>
+              <span className="text-[11px] text-zinc-500">Faster-Whisper CUDA</span>
+            </div>
             <select
               value={whisperModel}
               onChange={(e) => setWhisperModel(e.target.value)}
-              className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+              className="w-full text-xs px-2.5 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-500"
             >
               <option value="base">Base Multilingual (~74M params) - Recommended Fast</option>
-              <option value="tiny">Tiny (~39M params) - Ultra Lightweight</option>
-              <option value="small">Small Multilingual (~244M params) - Maximum Accuracy</option>
+              <option value="tiny">Tiny (~39M params) - Lightweight</option>
+              <option value="small">Small Multilingual (~244M params) - High Accuracy</option>
             </select>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-              Supports English, Hindi, Marathi, and Hinglish with automatic language detection.
-            </p>
           </div>
 
-          {/* Local LLM Model */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center justify-between">
-              <span>Local LLM Note-Taking Model</span>
-              <span className="text-[10px] text-emerald-600 font-medium">Ollama (Localhost)</span>
-            </label>
+          {/* Local LLM */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <label className="font-medium text-zinc-700 dark:text-zinc-300">
+                LLM Synthesis Model
+              </label>
+              <span className="text-[11px] text-zinc-500">Ollama Local</span>
+            </div>
             <select
               value={ollamaModel}
               onChange={(e) => setOllamaModel(e.target.value)}
-              className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+              className="w-full text-xs px-2.5 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-500"
             >
-              <option value="qwen2.5:1.5b">Qwen 2.5 (1.5B) - Recommended Multilingual &amp; Lightweight</option>
-              <option value="qwen2.5:3b">Qwen 2.5 (3B) - Enhanced Accuracy for RTX 3060</option>
-              <option value="llama3.2:1b">Llama 3.2 (1B) - Fast English Summarizer</option>
-              <option value="gemma2:2b">Gemma 2 (2B) - Google Local Model</option>
+              <option value="qwen2.5:1.5b">Qwen 2.5 (1.5B) - Recommended Multilingual</option>
+              <option value="qwen2.5:3b">Qwen 2.5 (3B) - Extended Context</option>
+              <option value="llama3.2:1b">Llama 3.2 (1B) - Fast English</option>
+              <option value="gemma2:2b">Gemma 2 (2B) - Google</option>
             </select>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-              Top-tier performance on Hindi, Marathi, and Hinglish technical lectures and meetings.
-            </p>
           </div>
 
           {/* Default Output Language */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+          <div className="space-y-1">
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
               Default Notes Language
             </label>
             <select
               value={defaultLang}
               onChange={(e) => setDefaultLang(e.target.value)}
-              className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+              className="w-full text-xs px-2.5 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-500"
             >
-              <option value="original">Original / Natural (Matches Speaker Speech: Hinglish/English)</option>
+              <option value="original">Natural / Original (Hinglish/English)</option>
               <option value="English">English</option>
               <option value="Hinglish">Hinglish</option>
               <option value="Hindi">Hindi (हिंदी)</option>
@@ -245,38 +229,33 @@ export default function SettingsModal({ isOpen, onClose }) {
             </select>
           </div>
 
-          {/* Local Storage & PDF Note */}
-          <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-400 space-y-1">
-            <div className="flex items-center space-x-1.5 font-semibold text-slate-800 dark:text-slate-200">
-              <HardDrive className="w-4 h-4 text-emerald-600" />
-              <span>Offline USB Storage &amp; Unicode PDF</span>
-            </div>
-            <p className="text-[11px]">
-              Whisper models, audio recordings, SQLite database, and PDFs are all saved directly to your USB drive with full Devanagari Unicode support.
-            </p>
+          {/* Storage notice */}
+          <div className="p-2.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-xs text-zinc-500 dark:text-zinc-400 flex items-start gap-2">
+            <HardDrive className="w-3.5 h-3.5 text-zinc-400 mt-0.5 shrink-0" />
+            <span>All media recordings, transcriptions, and database records remain strictly on your local disk.</span>
           </div>
 
           {/* Footer Save */}
-          <div className="pt-2 flex items-center justify-end space-x-3">
+          <div className="pt-3 flex items-center justify-end gap-2 border-t border-zinc-200 dark:border-zinc-800">
             {savedSuccess && (
-              <span className="text-xs text-emerald-600 font-medium flex items-center space-x-1">
-                <CheckCircle className="w-4 h-4" />
-                <span>Saved successfully!</span>
+              <span className="text-xs text-emerald-600 font-medium flex items-center gap-1 mr-auto">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Saved</span>
               </span>
             )}
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="px-3 py-1.5 rounded-md text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all flex items-center space-x-1.5"
+              className="px-3.5 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-zinc-200 text-white dark:text-zinc-900 text-xs font-medium transition-colors disabled:opacity-50"
             >
-              <span>{saving ? 'Saving...' : 'Save Configuration'}</span>
+              {saving ? 'Saving...' : 'Save Settings'}
             </button>
           </div>
 

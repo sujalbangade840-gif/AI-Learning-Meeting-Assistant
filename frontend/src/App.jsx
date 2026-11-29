@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
-import Navbar from './components/Navbar';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import Sidebar from './components/Sidebar';
+import TopHeader from './components/TopHeader';
 import PWAInstallPrompt from './components/PWAInstallPrompt';
 import HomeView from './components/HomeView';
 import RecordingView from './components/RecordingView';
@@ -24,7 +25,7 @@ import {
 } from './services/api';
 
 export default function App() {
-  const [view, setView] = useState('home'); // 'home' | 'recording' | 'processing' | 'preview'
+  const [view, setView] = useState('home'); // 'home' | 'recording' | 'processing' | 'preview' | 'video_analyzer'
   const [activeSessionId, setActiveSessionId] = useState(null);
   const [activeSession, setActiveSession] = useState(null);
   const [sessionType, setSessionType] = useState('lecture');
@@ -34,6 +35,7 @@ export default function App() {
   const [videoSessionId, setVideoSessionId] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [loadingSessions, setLoadingSessions] = useState(true);
+  const [activeFilter, setActiveFilter] = useState('all');
 
   // Status & processing
   const [processingProgress, setProcessingProgress] = useState(10);
@@ -46,6 +48,7 @@ export default function App() {
   const [isDark, setIsDark] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isConnected, setIsConnected] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   const pollIntervalRef = useRef(null);
 
@@ -102,6 +105,15 @@ export default function App() {
     }
   }
 
+  // Category counts for sidebar badges
+  const categoryCounts = useMemo(() => {
+    return {
+      lecture: sessions.filter(s => s.session_type === 'lecture').length,
+      meeting: sessions.filter(s => s.session_type === 'meeting').length,
+      video: sessions.filter(s => s.analysis_type === 'video' || s.recording_mode === 'video').length,
+    };
+  }, [sessions]);
+
   // Polling for AI Processing Progress
   useEffect(() => {
     if (view === 'processing' && activeSessionId) {
@@ -150,7 +162,6 @@ export default function App() {
       let streamToPreview = null;
 
       if (isScreen) {
-        // Start screen capture first so if user cancels, no session is created
         const screenRes = await screenRecorder.startScreenRecording({
           sessionId: 'pending',
           includeMic: options.includeMic,
@@ -178,14 +189,12 @@ export default function App() {
       setActiveSession(newSession);
 
       if (isScreen) {
-        // Wire up chunk streaming for screen recorder
         screenRecorder.onChunkRecorded = (chunkIndex, chunkBlob) => {
           uploadAudioChunk(newSession.id, chunkIndex, chunkBlob).catch((err) => {
             console.warn('Screen chunk upload error (retained in buffer):', err);
           });
         };
       } else {
-        // Start client microphone audio recording
         await audioRecorder.startRecording(newSession.id, (chunkIndex, chunkBlob) => {
           uploadAudioChunk(newSession.id, chunkIndex, chunkBlob).catch((err) => {
             console.warn('Audio chunk upload error (retained in buffer):', err);
@@ -302,12 +311,10 @@ export default function App() {
     setIsGeneratingPDF(true);
     try {
       await generatePDF(activeSessionId);
-      // Reload session to get pdf_path
       const updated = await getSession(activeSessionId);
       setActiveSession(updated);
       await loadSessionsList();
 
-      // Trigger automatic download
       const downloadUrl = getPDFDownloadUrl(activeSessionId);
       window.open(downloadUrl, '_blank');
     } catch (err) {
@@ -322,7 +329,7 @@ export default function App() {
     if (!activeSessionId) return;
     setIsTranslating(true);
     try {
-      const res = await translateNotes(activeSessionId, targetLang);
+      await translateNotes(activeSessionId, targetLang);
       const updated = await getSession(activeSessionId);
       setActiveSession(updated);
     } catch (err) {
@@ -332,18 +339,43 @@ export default function App() {
     }
   };
 
-  return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
-      
-      {/* PWA Mobile & Desktop Install Prompt */}
-      <PWAInstallPrompt isDark={isDark} />
+  // Header Title & Subtitle based on active view
+  const { headerTitle, headerSubtitle } = useMemo(() => {
+    switch (view) {
+      case 'video_analyzer':
+        return {
+          headerTitle: 'AI Video Analyzer',
+          headerSubtitle: 'Multimodal video processing & structured notes'
+        };
+      case 'recording':
+        return {
+          headerTitle: 'Live Recording Session',
+          headerSubtitle: `${sessionType} capture in progress`
+        };
+      case 'processing':
+        return {
+          headerTitle: 'AI Processing',
+          headerSubtitle: 'Synthesizing transcription and structured notes'
+        };
+      case 'preview':
+        return {
+          headerTitle: activeSession?.notes?.session_title || 'Session Notes',
+          headerSubtitle: 'Structured document preview & export'
+        };
+      case 'home':
+      default:
+        return {
+          headerTitle: 'Dashboard',
+          headerSubtitle: 'Recordings, screen captures, and video library'
+        };
+    }
+  }, [view, sessionType, activeSession]);
 
-      {/* Top Navbar */}
-      <Navbar
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        isDark={isDark}
-        toggleTheme={toggleTheme}
-        isConnected={isConnected}
+  return (
+    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col md:flex-row font-sans selection:bg-zinc-200 dark:selection:bg-zinc-800">
+      
+      {/* Sidebar Navigation */}
+      <Sidebar
         currentView={view}
         onSelectView={(targetView) => {
           if (targetView === 'video_analyzer') {
@@ -351,94 +383,146 @@ export default function App() {
           }
           setView(targetView);
         }}
+        activeFilter={activeFilter}
+        onSelectFilter={(filter) => {
+          setActiveFilter(filter);
+          if (view !== 'home') setView('home');
+        }}
+        sessionsCount={sessions.length}
+        categoryCounts={categoryCounts}
+        isConnected={isConnected}
+        isDark={isDark}
+        toggleTheme={toggleTheme}
+        onOpenSettings={() => setIsSettingsOpen(true)}
+        onQuickRecord={() => {
+          setView('home');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onQuickScreen={() => {
+          setView('home');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onOpenVideoAnalyzer={() => {
+          setVideoSessionId(null);
+          setView('video_analyzer');
+        }}
+        isOpenMobile={isMobileSidebarOpen}
+        onCloseMobile={() => setIsMobileSidebarOpen(false)}
       />
 
-      {/* Disconnection / Vercel Backend Notice */}
-      {!isConnected && (
-        <div className="bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/60 px-4 py-2 text-xs text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center space-x-2">
-            <span className="inline-block w-2 h-2 rounded-full bg-amber-500 animate-pulse flex-shrink-0"></span>
-            <span>
-              <b>AI Backend Disconnected:</b> Running on Vercel or remote device? Enter your backend server URL in settings.
-            </span>
+      {/* Main Content Column */}
+      <div className="flex-1 flex flex-col md:pl-64 min-w-0 min-h-screen">
+        
+        {/* PWA Mobile & Desktop Install Prompt */}
+        <PWAInstallPrompt isDark={isDark} />
+
+        {/* Persistent Top Header */}
+        <TopHeader
+          title={headerTitle}
+          subtitle={headerSubtitle}
+          onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+          onQuickRecord={() => {
+            setView('home');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenVideoAnalyzer={() => {
+            setVideoSessionId(null);
+            setView('video_analyzer');
+          }}
+          isConnected={isConnected}
+          isDark={isDark}
+          toggleTheme={toggleTheme}
+          showActions={view !== 'recording' && view !== 'processing'}
+        />
+
+        {/* Backend Connection Alert if Offline */}
+        {!isConnected && (
+          <div className="border-b border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 px-4 py-2 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
+              <span>Local AI Backend disconnected. If accessing via Vercel or remote device, configure your tunnel URL.</span>
+            </div>
+            <button
+              onClick={() => setIsSettingsOpen(true)}
+              className="px-2 py-0.5 rounded border border-amber-300 dark:border-amber-800 bg-white dark:bg-zinc-900 text-amber-900 dark:text-amber-200 font-medium hover:bg-amber-100 dark:hover:bg-zinc-800 transition-colors"
+            >
+              Configure
+            </button>
           </div>
-          <button
-            onClick={() => setIsSettingsOpen(true)}
-            className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-semibold text-xs transition-colors ml-auto"
-          >
-            Configure Backend
-          </button>
-        </div>
-      )}
-
-      {/* Main Content Area */}
-      <main className="flex-1">
-        {view === 'home' && (
-          <HomeView
-            onStartRecording={handleStartRecording}
-            sessions={sessions}
-            onOpenSession={handleOpenSession}
-            onDeleteSession={handleDeleteSession}
-            loadingSessions={loadingSessions}
-            onOpenVideoAnalyzer={() => {
-              setVideoSessionId(null);
-              setView('video_analyzer');
-            }}
-          />
         )}
 
-        {view === 'video_analyzer' && (
-          <VideoAnalyzerView
-            initialSessionId={videoSessionId}
-            onBack={() => {
-              setView('home');
-              loadSessionsList();
-            }}
-            onSessionCreated={(newId) => {
-              setVideoSessionId(newId);
-              loadSessionsList();
-            }}
-          />
-        )}
+        {/* View Router */}
+        <main className="flex-1">
+          {view === 'home' && (
+            <HomeView
+              onStartRecording={handleStartRecording}
+              sessions={sessions}
+              onOpenSession={handleOpenSession}
+              onDeleteSession={handleDeleteSession}
+              loadingSessions={loadingSessions}
+              onOpenVideoAnalyzer={() => {
+                setVideoSessionId(null);
+                setView('video_analyzer');
+              }}
+              initialFilter={activeFilter}
+            />
+          )}
 
-        {view === 'recording' && (
-          <RecordingView
-            sessionType={sessionType}
-            recordingMode={recordingMode}
-            screenStream={screenStream}
-            options={recordingOptions}
-            onStop={handleStopRecording}
-            onCancel={handleCancelRecording}
-          />
-        )}
+          {view === 'video_analyzer' && (
+            <VideoAnalyzerView
+              initialSessionId={videoSessionId}
+              onBack={() => {
+                setView('home');
+                loadSessionsList();
+              }}
+              onSessionCreated={(newId) => {
+                setVideoSessionId(newId);
+                loadSessionsList();
+              }}
+            />
+          )}
 
-        {view === 'processing' && (
-          <ProcessingView
-            progress={processingProgress}
-            message={processingMessage}
-            error={processingError}
-            onRetry={handleStopRecording}
-            onGoHome={() => {
-              setView('home');
-              loadSessionsList();
-            }}
-          />
-        )}
+          {view === 'recording' && (
+            <RecordingView
+              sessionType={sessionType}
+              recordingMode={recordingMode}
+              screenStream={screenStream}
+              options={recordingOptions}
+              onStop={handleStopRecording}
+              onCancel={handleCancelRecording}
+            />
+          )}
 
-        {view === 'preview' && activeSession && (
-          <NotesPreview
-            session={activeSession}
-            onBack={() => {
-              setView('home');
-              loadSessionsList();
-            }}
-            onGeneratePDF={handleGeneratePDF}
-            onTranslateLanguage={handleTranslateLanguage}
-            isGeneratingPDF={isGeneratingPDF}
-            isTranslating={isTranslating}
-          />
-        )}
-      </main>
+          {view === 'processing' && (
+            <ProcessingView
+              progress={processingProgress}
+              message={processingMessage}
+              error={processingError}
+              onRetry={handleStopRecording}
+              onGoHome={() => {
+                setView('home');
+                loadSessionsList();
+              }}
+            />
+          )}
+
+          {view === 'preview' && activeSession && (
+            <NotesPreview
+              session={activeSession}
+              onBack={() => {
+                setView('home');
+                loadSessionsList();
+              }}
+              onGeneratePDF={handleGeneratePDF}
+              onTranslateLanguage={handleTranslateLanguage}
+              isGeneratingPDF={isGeneratingPDF}
+              isTranslating={isTranslating}
+            />
+          )}
+        </main>
+
+      </div>
 
       {/* Settings Modal */}
       <SettingsModal
