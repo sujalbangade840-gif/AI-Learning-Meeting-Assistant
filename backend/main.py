@@ -71,6 +71,10 @@ MAX_CHUNK_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB max per streaming chunk
 
 class VideoLinkRequest(BaseModel):
     url: str
+    language: Optional[str] = "English"
+
+class TranslateRequest(BaseModel):
+    language: str
 
 class SessionCreate(BaseModel):
     title: Optional[str] = "New Recording"
@@ -290,7 +294,8 @@ def run_video_background_task(
     session_id: str,
     video_path: Optional[str] = None,
     video_url: Optional[str] = None,
-    is_url: bool = False
+    is_url: bool = False,
+    target_language: str = "English"
 ):
     with PIPELINE_LOCK:
         try:
@@ -298,7 +303,8 @@ def run_video_background_task(
                 session_id=session_id,
                 video_path=video_path,
                 video_url=video_url,
-                is_url=is_url
+                is_url=is_url,
+                target_language=target_language
             )
         except Exception as e:
             database.update_session(session_id, {
@@ -428,6 +434,52 @@ def delete_session(session_id: str):
         raise HTTPException(status_code=404, detail="Session not found")
     return {"message": "Session deleted successfully"}
 
+@app.post("/api/sessions/{session_id}/translate")
+async def translate_session(session_id: str, request: TranslateRequest):
+    if not SAFE_UUID_REGEX.match(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID")
+    session = database.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    target_lang = (request.language or "English").strip()
+
+    # Video analysis session translation
+    if session.get("analysis_type") == "video" and session.get("video_analysis"):
+        current_va = session.get("video_analysis")
+        translated_va = video_intelligence.translate_video_analysis(current_va, target_language=target_lang)
+        database.update_session(session_id, {
+            "video_analysis": translated_va,
+            "output_language": target_lang
+        })
+        return {
+            "session_id": session_id,
+            "output_language": target_lang,
+            "video_analysis": translated_va
+        }
+
+    # Standard audio/meeting session notes translation
+    if session.get("notes"):
+        current_notes = session.get("notes")
+        prompt = f"""You are a professional bilingual technical editor.
+Translate the following session notes into '{target_lang}'.
+Maintain all technical terms, names, and structure.
+Never output in Urdu or Arabic script unless '{target_lang}' is explicitly Urdu.
+Respond ONLY with valid JSON having identical keys.
+
+{json.dumps(current_notes, ensure_ascii=False)}
+"""
+        raw_resp = local_llm.call_ollama(prompt, num_predict=1800, format_json=True)
+        parsed = local_llm.safe_parse_json(raw_resp)
+        if parsed:
+            database.update_session(session_id, {
+                "notes": parsed,
+                "output_language": target_lang
+            })
+            return {"session_id": session_id, "output_language": target_lang, "notes": parsed}
+
+    return {"session_id": session_id, "output_language": target_lang}
+
 # ==========================================
 # AI Video Analyzer Endpoints
 # ==========================================
@@ -436,7 +488,8 @@ def delete_session(session_id: str):
 async def upload_video(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
-    title: Optional[str] = Form(None)
+    title: Optional[str] = Form(None),
+    language: Optional[str] = Form("English")
 ):
     ext = file.filename.rsplit(".", 1)[-1].lower() if "." in file.filename else ""
     if ext not in ALLOWED_VIDEO_EXTS:
@@ -468,6 +521,7 @@ async def upload_video(
         raise HTTPException(status_code=500, detail=f"Failed to save video: {str(e)}")
 
     clean_title = (title or file.filename or "Video Upload").strip()
+    target_lang = (language or "English").strip()
     session_data = {
         "id": session_id,
         "title": clean_title,
@@ -479,7 +533,8 @@ async def upload_video(
         "status": "processing",
         "progress": 5,
         "progress_message": "Video uploaded successfully. Initializing video pipeline...",
-        "analysis_type": "video"
+        "analysis_type": "video",
+        "output_language": target_lang
     }
     database.create_session(session_data)
 
@@ -487,7 +542,8 @@ async def upload_video(
         run_video_background_task,
         session_id=session_id,
         video_path=video_path,
-        is_url=False
+        is_url=False,
+        target_language=target_lang
     )
 
     return {
@@ -519,6 +575,7 @@ async def analyze_video_link(
     title = meta.get("title") or "Online Video"
     duration = meta.get("duration") or 0
 
+    target_lang = (request.language or "English").strip()
     session_id = str(uuid.uuid4())
     session_data = {
         "id": session_id,
@@ -530,7 +587,8 @@ async def analyze_video_link(
         "status": "processing",
         "progress": 5,
         "progress_message": "Video URL validated. Queueing secure download & analysis...",
-        "analysis_type": "video"
+        "analysis_type": "video",
+        "output_language": target_lang
     }
     database.create_session(session_data)
 
@@ -538,7 +596,8 @@ async def analyze_video_link(
         run_video_background_task,
         session_id=session_id,
         video_url=url,
-        is_url=True
+        is_url=True,
+        target_language=target_lang
     )
 
     return {

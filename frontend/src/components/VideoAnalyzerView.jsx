@@ -19,7 +19,8 @@ import {
   ShieldCheck,
   List,
   Layers,
-  Cpu
+  Cpu,
+  Globe
 } from 'lucide-react';
 import {
   uploadVideoForAnalysis,
@@ -28,8 +29,20 @@ import {
   getFrameImageUrl,
   getVideoStreamUrl,
   getPDFDownloadUrl,
-  generatePDF
+  generatePDF,
+  translateNotes
 } from '../services/api';
+
+const LANGUAGE_OPTIONS = [
+  { code: 'English', label: 'English (Recommended)' },
+  { code: 'Hindi', label: 'Hindi (हिंदी)' },
+  { code: 'Hinglish', label: 'Hinglish (Conversational)' },
+  { code: 'Marathi', label: 'Marathi (मराठी)' },
+  { code: 'Urdu', label: 'Urdu (اردو)' },
+  { code: 'Spanish', label: 'Spanish (Español)' },
+  { code: 'French', label: 'French (Français)' },
+  { code: 'German', label: 'German (Deutsch)' }
+];
 
 export default function VideoAnalyzerView({
   initialSessionId = null,
@@ -51,6 +64,8 @@ export default function VideoAnalyzerView({
   // Session & Progress state
   const [sessionId, setSessionId] = useState(initialSessionId);
   const [sessionData, setSessionData] = useState(null);
+  const [selectedLanguage, setSelectedLanguage] = useState('English');
+  const [isTranslating, setIsTranslating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [status, setStatus] = useState('idle'); // idle, processing, completed, error
   const [progress, setProgress] = useState(0);
@@ -191,10 +206,10 @@ export default function VideoAnalyzerView({
     setErrorMessage(null);
     setStatus('processing');
     setProgress(5);
-    setProgressMessage('Uploading video to local intelligence engine...');
+    setProgressMessage(`Uploading video to local intelligence engine (${selectedLanguage})...`);
 
     try {
-      const res = await uploadVideoForAnalysis(selectedFile);
+      const res = await uploadVideoForAnalysis(selectedFile, '', selectedLanguage);
       setSessionId(res.session_id);
       if (onSessionCreated) onSessionCreated(res.session_id);
     } catch (err) {
@@ -217,10 +232,10 @@ export default function VideoAnalyzerView({
     setErrorMessage(null);
     setStatus('processing');
     setProgress(5);
-    setProgressMessage('Verifying URL and extracting metadata...');
+    setProgressMessage(`Verifying URL and extracting metadata (${selectedLanguage})...`);
 
     try {
-      const res = await analyzeVideoLink(cleanUrl);
+      const res = await analyzeVideoLink(cleanUrl, selectedLanguage);
       setSessionId(res.session_id);
       if (onSessionCreated) onSessionCreated(res.session_id);
     } catch (err) {
@@ -228,6 +243,25 @@ export default function VideoAnalyzerView({
       setErrorMessage(err.message);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleTranslate = async (targetLang) => {
+    if (!sessionId || isTranslating || targetLang === (sessionData?.output_language || selectedLanguage)) return;
+    setIsTranslating(true);
+    try {
+      const res = await translateNotes(sessionId, targetLang);
+      if (res && res.video_analysis) {
+        setSessionData(prev => ({
+          ...prev,
+          output_language: targetLang,
+          video_analysis: res.video_analysis
+        }));
+      }
+    } catch (err) {
+      alert('Translation failed: ' + err.message);
+    } finally {
+      setIsTranslating(false);
     }
   };
 
@@ -305,7 +339,28 @@ export default function VideoAnalyzerView({
         </div>
 
         {status === 'completed' && (
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Language Switcher with Instant Translation */}
+            <div className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs shadow-2xs">
+              <Globe className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+              <select
+                value={sessionData?.output_language || selectedLanguage}
+                onChange={(e) => handleTranslate(e.target.value)}
+                disabled={isTranslating}
+                className="bg-transparent text-xs font-semibold text-zinc-800 dark:text-zinc-200 focus:outline-none cursor-pointer"
+                title="Translate video notes to another language"
+              >
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <option key={opt.code} value={opt.code} className="dark:bg-zinc-900">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              {isTranslating && (
+                <RefreshCw className="w-3 h-3 text-zinc-400 animate-spin ml-1" />
+              )}
+            </div>
+
             <button
               onClick={handleDownloadPdf}
               disabled={isGeneratingPdf}
@@ -362,6 +417,30 @@ export default function VideoAnalyzerView({
                 <span>Video Link / URL</span>
               </button>
             </div>
+          </div>
+
+          {/* Notes & Summary Output Language Selector */}
+          <div className="flex items-center justify-between p-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xs">
+            <div className="flex items-center space-x-2.5">
+              <div className="w-7 h-7 rounded-lg bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-400 shrink-0">
+                <Globe className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Notes & Summary Language</p>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Choose preferred language for AI analysis & notes</p>
+              </div>
+            </div>
+            <select
+              value={selectedLanguage}
+              onChange={(e) => setSelectedLanguage(e.target.value)}
+              className="px-3 py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-500 cursor-pointer"
+            >
+              {LANGUAGE_OPTIONS.map((opt) => (
+                <option key={opt.code} value={opt.code} className="dark:bg-zinc-900">
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Error Banner */}
@@ -572,7 +651,7 @@ export default function VideoAnalyzerView({
                     {overview.category || 'General Video'}
                   </span>
                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
-                    Language: {overview.language?.toUpperCase() || 'EN'}
+                    Language: {(sessionData?.output_language || overview.language || 'English').toUpperCase()}
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
                     Duration: {overview.duration_formatted || formatTime(sessionData?.duration)}

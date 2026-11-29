@@ -160,10 +160,11 @@ export function getVideoFrameUrl(sessionId, filename) {
 
 export const getFrameImageUrl = getVideoFrameUrl;
 
-export async function uploadVideoFile(file, title = '') {
+export async function uploadVideoFile(file, title = '', language = 'English') {
   const formData = new FormData();
   formData.append('file', file);
   if (title) formData.append('title', title);
+  if (language) formData.append('language', language);
 
   const res = await fetch(`${getApiBase()}/video/upload`, {
     method: 'POST',
@@ -178,11 +179,11 @@ export async function uploadVideoFile(file, title = '') {
 
 export const uploadVideoForAnalysis = uploadVideoFile;
 
-export async function analyzeVideoLink(url) {
+export async function analyzeVideoLink(url, language = 'English') {
   const res = await fetch(`${getApiBase()}/video/analyze-link`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url })
+    body: JSON.stringify({ url, language })
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));

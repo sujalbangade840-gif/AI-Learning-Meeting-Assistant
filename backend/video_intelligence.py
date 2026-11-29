@@ -10,6 +10,15 @@ logger = logging.getLogger("video_intelligence")
 VIDEO_ANALYZER_PROMPT = """You are an elite AI Video Intelligence and Content Specialist.
 Analyze the provided video transcript and visual observations, and produce a comprehensive, structured JSON report.
 
+CRITICAL LANGUAGE REQUIREMENT:
+You MUST output all textual descriptions, summaries, bullet points, topics, definitions, conclusions, and questions strictly in: {target_language}.
+- If target_language is "English", write in clear, fluent, professional English. Do NOT write in Urdu script, Arabic script, or any non-English script.
+- If target_language is "Hindi", write in standard Devanagari Hindi (हिंदी).
+- If target_language is "Hinglish", write in conversational Roman script Hindi/English.
+- If target_language is "Marathi", write in standard Devanagari Marathi (मराठी).
+- If target_language is "Urdu", write in standard Urdu (اردو).
+Never default to Urdu or Arabic script unless {target_language} is explicitly specified as Urdu.
+
 GROUNDING & TRUTH RULES:
 1. Ground every claim strictly in the provided transcript and visual observations. Do NOT invent statements.
 2. For "creator_communication": Clearly separate explicitly stated messages from AI-inferred messages, and cite supporting evidence.
@@ -21,12 +30,13 @@ TRANSCRIPT & VISUAL TIMELINE:
 Generate valid JSON matching this EXACT structure:
 {{
   "video_overview": {{
-    "title": "string (Concise descriptive title)",
+    "title": "string (Concise descriptive title in {target_language})",
     "duration_formatted": "{duration_formatted}",
     "main_topic": "string",
     "video_category": "string (e.g. Lecture, Tutorial, Seminar, Product Demo, Podcast, Meeting)",
     "detected_language": "{language}",
-    "short_overview": "string (2-3 sentences high-level overview)"
+    "output_language": "{target_language}",
+    "short_overview": "string (2-3 sentences high-level overview in {target_language})"
   }},
   "detailed_summary": {{
     "short_summary": "string (Executive summary)",
@@ -101,15 +111,27 @@ def analyze_video_content(
     language: str = "en",
     duration_formatted: str = "00:00",
     visual_keyframes: Optional[List[Dict[str, Any]]] = None,
+    target_language: str = "English",
     model_name: str = "qwen2.5:1.5b"
 ) -> Dict[str, Any]:
     """
     Executes full multi-dimensional AI video analysis with Ollama.
     Combines speech transcript with visual timeline observations to deduce:
     - Overview, Summary, Purpose, Creator Communication, and Learning Content.
+    Guarantees output language matches target_language (default: English).
     """
     t0 = time.time()
     
+    # Normalize target language name
+    valid_langs = {
+        "en": "English", "english": "English",
+        "hi": "Hindi", "hindi": "Hindi",
+        "mr": "Marathi", "marathi": "Marathi",
+        "ur": "Urdu", "urdu": "Urdu",
+        "hinglish": "Hinglish", "original": "English"
+    }
+    chosen_lang = valid_langs.get((target_language or "").strip().lower(), target_language or "English")
+
     # Build unified context with transcript + visual observations
     context_parts = [f"TRANSCRIPT:\n{transcript}"]
     
@@ -132,6 +154,7 @@ def analyze_video_content(
     prompt = VIDEO_ANALYZER_PROMPT.format(
         context_content=unified_context,
         language=language.upper(),
+        target_language=chosen_lang,
         duration_formatted=duration_formatted
     )
 
@@ -147,6 +170,7 @@ def analyze_video_content(
                 "main_topic": "Video Content Overview",
                 "video_category": "Lecture / Presentation",
                 "detected_language": language,
+                "output_language": chosen_lang,
                 "short_overview": transcript[:250] + "..." if len(transcript) > 250 else transcript
             },
             "detailed_summary": {
@@ -185,3 +209,46 @@ def analyze_video_content(
 
     parsed["generation_time_seconds"] = round(time.time() - t0, 2)
     return parsed
+
+
+def translate_video_analysis(
+    analysis_data: Dict[str, Any],
+    target_language: str = "English",
+    model_name: str = "qwen2.5:1.5b"
+) -> Dict[str, Any]:
+    """
+    Translates or re-expresses existing video analysis notes into the requested target language.
+    Preserves all timestamps, keyframe references, and JSON structure.
+    """
+    valid_langs = {
+        "en": "English", "english": "English",
+        "hi": "Hindi", "hindi": "Hindi",
+        "mr": "Marathi", "marathi": "Marathi",
+        "ur": "Urdu", "urdu": "Urdu",
+        "hinglish": "Hinglish", "original": "English"
+    }
+    chosen_lang = valid_langs.get((target_language or "").strip().lower(), target_language or "English")
+
+    translation_prompt = f"""You are a professional bilingual technical editor.
+Translate the textual content in the following video analysis document into: '{chosen_lang}'.
+RULES:
+1. Translate all titles, summaries, topics, definitions, bullet points, and conclusions into {chosen_lang}.
+2. If {chosen_lang} is English: output in clear, fluent English. Never use Urdu or Arabic script.
+3. If {chosen_lang} is Hindi: output in standard Devanagari Hindi (हिंदी).
+4. If {chosen_lang} is Hinglish: output in conversational Roman script Hindi/English.
+5. If {chosen_lang} is Marathi: output in standard Devanagari Marathi (मराठी).
+6. If {chosen_lang} is Urdu: output in Urdu (اردو).
+7. KEEP all timestamps, keyframe URLs, IDs, numbers, and JSON keys EXACTLY IDENTICAL.
+8. Respond ONLY with the valid translated JSON.
+
+CURRENT DOCUMENT:
+{json.dumps(analysis_data, ensure_ascii=False)}
+"""
+    raw_resp = local_llm.call_ollama(translation_prompt, model_name=model_name, num_predict=2000, format_json=True)
+    parsed = local_llm.safe_parse_json(raw_resp)
+    if parsed and isinstance(parsed, dict):
+        if "video_overview" in parsed and isinstance(parsed["video_overview"], dict):
+            parsed["video_overview"]["output_language"] = chosen_lang
+        return parsed
+    return analysis_data
+

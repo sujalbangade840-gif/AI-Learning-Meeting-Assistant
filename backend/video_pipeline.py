@@ -18,7 +18,8 @@ def run_video_analysis_pipeline(
     session_id: str,
     video_path: Optional[str] = None,
     video_url: Optional[str] = None,
-    is_url: bool = False
+    is_url: bool = False,
+    target_language: str = "English"
 ) -> Dict[str, Any]:
     """
     Executes the complete progressive AI Video Analysis pipeline:
@@ -119,11 +120,14 @@ def run_video_analysis_pipeline(
         "progress_message": "Synthesizing deep video intelligence, purpose, & creator messages (Ollama Qwen 2.5)..."
     })
 
+    req_lang = target_language or session.get("output_language") or "English"
+
     ai_analysis = video_intelligence.analyze_video_content(
         transcript=clean_transcript or full_transcript,
         language=detected_lang,
         duration_formatted=dur_formatted,
-        visual_keyframes=correlated_keyframes
+        visual_keyframes=correlated_keyframes,
+        target_language=req_lang
     )
     timings_ms["ai_analysis_ms"] = round((time.time() - t0_ai) * 1000, 1)
 
@@ -160,10 +164,12 @@ def run_video_analysis_pipeline(
         "progress_message": f"Video Analysis Complete in {total_pipeline_ms/1000:.2f}s!",
         "title": ai_analysis.get("video_overview", {}).get("title") or session.get("title"),
         "video_analysis": final_video_analysis,
+        "output_language": req_lang,
         "notes": {
             "session_title": ai_analysis.get("video_overview", {}).get("title", "Video Notes"),
             "session_type": "video_analyzer",
             "detected_language": detected_lang,
+            "output_language": req_lang,
             "transcript_summary": ai_analysis.get("detailed_summary", {}).get("short_summary", ""),
             "detailed_notes": [
                 {
