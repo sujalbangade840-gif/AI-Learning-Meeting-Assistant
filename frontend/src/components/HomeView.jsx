@@ -15,9 +15,13 @@ import {
   Video,
   AlertCircle,
   ArrowRight,
-  Laptop
+  Laptop,
+  Pencil,
+  Check,
+  X,
+  Tag
 } from 'lucide-react';
-import { getPDFDownloadUrl } from '../services/api';
+import { getPDFDownloadUrl, updateSession } from '../services/api';
 
 export default function HomeView({
   onStartRecording,
@@ -25,7 +29,8 @@ export default function HomeView({
   onOpenSession,
   onDeleteSession,
   loadingSessions,
-  onOpenVideoAnalyzer = () => {}
+  onOpenVideoAnalyzer = () => {},
+  onRefreshSessions = () => {}
 }) {
   const [activeTab, setActiveTab] = useState('audio'); // 'audio' | 'screen' | 'video'
   const [sessionType, setSessionType] = useState('lecture'); // 'lecture' | 'meeting' | 'seminar'
@@ -33,6 +38,10 @@ export default function HomeView({
   const [includeSystemAudio, setIncludeSystemAudio] = useState(true);
   const [consentConfirmed, setConsentConfirmed] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [editingId, setEditingId] = useState(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [isSavingTitle, setIsSavingTitle] = useState(false);
 
   const handleStart = () => {
     if (!consentConfirmed) {
@@ -52,8 +61,49 @@ export default function HomeView({
     onStartRecording(sessionType, recordingMode, { includeMic, includeSystemAudio });
   };
 
-  // Filter sessions by search query
+  const startEditing = (sess, e) => {
+    e.stopPropagation();
+    setEditingId(sess.id);
+    setEditTitle(sess.notes?.session_title || sess.title || '');
+  };
+
+  const saveEditing = async (sessId, e) => {
+    e.stopPropagation();
+    if (!editTitle.trim()) {
+      setEditingId(null);
+      return;
+    }
+    setIsSavingTitle(true);
+    try {
+      await updateSession(sessId, { title: editTitle.trim() });
+      if (onRefreshSessions) onRefreshSessions();
+    } catch (err) {
+      alert('Failed to update title: ' + err.message);
+    } finally {
+      setIsSavingTitle(false);
+      setEditingId(null);
+    }
+  };
+
+  const cancelEditing = (e) => {
+    e.stopPropagation();
+    setEditingId(null);
+  };
+
+  // Filter sessions by search query and category
   const filteredSessions = sessions.filter(sess => {
+    const isVideo = sess.analysis_type === 'video' || sess.recording_mode === 'video';
+    const isScreen = sess.recording_mode === 'screen' || sess.recording_mode === 'screen_audio';
+    const cat = (sess.session_type || '').toLowerCase();
+
+    if (selectedCategory !== 'all') {
+      if (selectedCategory === 'video' && !isVideo) return false;
+      if (selectedCategory === 'screen' && !isScreen) return false;
+      if (selectedCategory === 'lecture' && !cat.includes('lecture')) return false;
+      if (selectedCategory === 'meeting' && !cat.includes('meeting')) return false;
+      if (selectedCategory === 'tutorial' && !cat.includes('tutorial')) return false;
+    }
+
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     const titleMatch = (sess.title || '').toLowerCase().includes(q);
@@ -279,6 +329,30 @@ export default function HomeView({
           )}
         </div>
 
+        {/* Category Filter Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+          {[
+            { id: 'all', label: 'All Sessions' },
+            { id: 'lecture', label: 'Lectures' },
+            { id: 'meeting', label: 'Meetings' },
+            { id: 'tutorial', label: 'Tutorials' },
+            { id: 'video', label: 'Videos' },
+            { id: 'screen', label: 'Screen Recordings' }
+          ].map(cat => (
+            <button
+              key={cat.id}
+              onClick={() => setSelectedCategory(cat.id)}
+              className={`px-3 py-1 rounded-full text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                selectedCategory === cat.id
+                  ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-2xs font-semibold'
+                  : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
+
         {/* Sessions List */}
         {loadingSessions ? (
           <div className="text-center py-12 text-xs text-zinc-500">
@@ -330,9 +404,49 @@ export default function HomeView({
                       <span className="text-xs text-zinc-400">{formattedDate}</span>
                     </div>
 
-                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors">
-                      {sess.notes?.session_title || sess.title || 'Untitled Session'}
-                    </h3>
+                    {editingId === sess.id ? (
+                      <div className="flex items-center gap-1.5 pt-1" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="text"
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
+                          className="text-xs px-2 py-1 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-500 w-full max-w-sm font-medium"
+                          autoFocus
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') saveEditing(sess.id, e);
+                            if (e.key === 'Escape') cancelEditing(e);
+                          }}
+                        />
+                        <button
+                          onClick={(e) => saveEditing(sess.id, e)}
+                          disabled={isSavingTitle}
+                          className="p-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
+                          title="Save title"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={cancelEditing}
+                          className="p-1 rounded bg-zinc-200 dark:bg-zinc-700 hover:bg-zinc-300 text-zinc-700 dark:text-zinc-300 transition-colors"
+                          title="Cancel"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 group">
+                        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors">
+                          {sess.notes?.session_title || sess.title || 'Untitled Session'}
+                        </h3>
+                        <button
+                          onClick={(e) => startEditing(sess, e)}
+                          className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-all"
+                          title="Edit title"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Right: Actions */}

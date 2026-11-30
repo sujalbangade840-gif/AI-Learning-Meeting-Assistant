@@ -62,6 +62,8 @@ def init_db():
         cursor.execute("ALTER TABLE sessions ADD COLUMN analysis_type TEXT DEFAULT 'audio'")
     if "video_analysis_json" not in existing_cols:
         cursor.execute("ALTER TABLE sessions ADD COLUMN video_analysis_json TEXT")
+    if "user_id" not in existing_cols:
+        cursor.execute("ALTER TABLE sessions ADD COLUMN user_id TEXT DEFAULT 'default_user'")
 
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS settings (
@@ -80,8 +82,8 @@ def create_session(session_data: Dict[str, Any]) -> Dict[str, Any]:
         id, title, session_type, created_at, duration_seconds,
         status, progress, progress_message, audio_path, audio_format,
         language_detected, output_language, recording_mode, has_video,
-        video_path, file_size, video_url, analysis_type, video_analysis_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        video_path, file_size, video_url, analysis_type, video_analysis_json, user_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         session_data["id"],
         session_data.get("title", "New Recording"),
@@ -101,13 +103,14 @@ def create_session(session_data: Dict[str, Any]) -> Dict[str, Any]:
         session_data.get("file_size", 0),
         session_data.get("video_url"),
         session_data.get("analysis_type", "audio"),
-        json.dumps(session_data.get("video_analysis")) if session_data.get("video_analysis") else None
+        json.dumps(session_data.get("video_analysis")) if session_data.get("video_analysis") else None,
+        session_data.get("user_id", "default_user")
     ))
     conn.commit()
     conn.close()
     return get_session(session_data["id"])
 
-def get_session(session_id: str) -> Optional[Dict[str, Any]]:
+def get_session(session_id: str, user_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM sessions WHERE id = ?", (session_id,))
@@ -116,6 +119,9 @@ def get_session(session_id: str) -> Optional[Dict[str, Any]]:
     if not row:
         return None
     d = dict(row)
+    if user_id and user_id != "admin":
+        if d.get("user_id") and d["user_id"] not in (user_id, "default_user"):
+            return None
     if d.get("notes_json"):
         try:
             d["notes"] = json.loads(d["notes_json"])
@@ -134,10 +140,13 @@ def get_session(session_id: str) -> Optional[Dict[str, Any]]:
 
     return d
 
-def list_sessions() -> List[Dict[str, Any]]:
+def list_sessions(user_id: Optional[str] = None) -> List[Dict[str, Any]]:
     conn = get_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, title, session_type, created_at, duration_seconds, status, progress, language_detected, pdf_path, recording_mode, has_video, file_size, video_url, analysis_type FROM sessions ORDER BY created_at DESC")
+    if user_id and user_id != "admin":
+        cursor.execute("SELECT id, title, session_type, created_at, duration_seconds, status, progress, language_detected, pdf_path, recording_mode, has_video, file_size, video_url, analysis_type, user_id FROM sessions WHERE user_id = ? OR user_id = 'default_user' ORDER BY created_at DESC", (user_id,))
+    else:
+        cursor.execute("SELECT id, title, session_type, created_at, duration_seconds, status, progress, language_detected, pdf_path, recording_mode, has_video, file_size, video_url, analysis_type, user_id FROM sessions ORDER BY created_at DESC")
     rows = cursor.fetchall()
     conn.close()
     return [dict(r) for r in rows]
@@ -148,7 +157,7 @@ ALLOWED_UPDATE_COLUMNS = {
     "audio_format", "transcript", "language_detected", "notes_json",
     "output_language", "pdf_path", "error_message",
     "recording_mode", "has_video", "video_path", "file_size",
-    "video_url", "analysis_type", "video_analysis_json"
+    "video_url", "analysis_type", "video_analysis_json", "user_id"
 }
 
 def update_session(session_id: str, updates: Dict[str, Any]):
@@ -177,8 +186,8 @@ def update_session(session_id: str, updates: Dict[str, Any]):
     conn.commit()
     conn.close()
 
-def delete_session(session_id: str) -> bool:
-    session = get_session(session_id)
+def delete_session(session_id: str, user_id: Optional[str] = None) -> bool:
+    session = get_session(session_id, user_id=user_id)
     if not session:
         return False
     # Remove files

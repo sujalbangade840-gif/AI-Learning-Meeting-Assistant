@@ -55,20 +55,20 @@ export default function Navbar({
           className="flex items-center space-x-3 cursor-pointer select-none"
           onClick={() => onSelectView('home')}
         >
-          <div className="w-9 h-9 rounded-lg bg-zinc-900 dark:bg-zinc-100 flex items-center justify-center text-white dark:text-zinc-900 shadow-sm">
+          <div className="w-9 h-9 rounded-lg bg-zinc-900 dark:bg-zinc-100 flex items-center justify-center text-white dark:text-zinc-900 shadow-sm shrink-0">
             <Radio className="w-4 h-4" />
           </div>
           <div>
             <div className="flex items-center space-x-2">
-              <span className="font-bold text-base tracking-tight text-zinc-900 dark:text-zinc-100">
-                OmniScribe
+              <span className="font-bold text-sm sm:text-base tracking-tight text-zinc-900 dark:text-zinc-100">
+                AI Learning &amp; Meeting Assistant
               </span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-medium">
-                AI Assistant
+              <span className="text-[10px] px-1.5 py-0.5 rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-medium hidden md:inline">
+                Embarko '26
               </span>
             </div>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 hidden sm:block">
-              Offline Multilingual Notes &amp; Meeting Intelligence
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 hidden sm:block font-medium">
+              Record Anything. Understand Everything.
             </p>
           </div>
         </div>
@@ -84,7 +84,7 @@ export default function Navbar({
             }`}
           >
             <Mic className="w-3.5 h-3.5" />
-            <span>Record &amp; Notes</span>
+            <span>Dashboard &amp; Record</span>
           </button>
           <button
             onClick={() => onSelectView('video_analyzer')}
@@ -95,7 +95,7 @@ export default function Navbar({
             }`}
           >
             <Film className="w-3.5 h-3.5" />
-            <span>Video Analyzer</span>
+            <span>Upload &amp; Links</span>
           </button>
         </div>
 

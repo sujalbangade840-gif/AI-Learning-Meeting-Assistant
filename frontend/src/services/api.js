@@ -1,5 +1,22 @@
 export const DEFAULT_LIVE_TUNNEL = 'https://rolled-enjoy-marked-encoding.trycloudflare.com';
 
+export function getClientId() {
+  if (typeof window === 'undefined') return 'default_user';
+  let cid = localStorage.getItem('omniscribe_client_id');
+  if (!cid) {
+    cid = 'usr_' + Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
+    localStorage.setItem('omniscribe_client_id', cid);
+  }
+  return cid;
+}
+
+export function getHeaders(custom = {}) {
+  const h = { ...custom };
+  const cid = getClientId();
+  if (cid) h['X-User-Id'] = cid;
+  return h;
+}
+
 export function getApiBase() {
   // 1. Check user-configured backend URL in localStorage
   const custom = typeof window !== 'undefined' ? localStorage.getItem('omniscribe_backend_url') : null;
@@ -69,13 +86,17 @@ export async function updateSettings(data) {
 }
 
 export async function listSessions() {
-  const res = await fetch(`${getApiBase()}/sessions`);
+  const res = await fetch(`${getApiBase()}/sessions`, {
+    headers: getHeaders()
+  });
   if (!res.ok) throw new Error(`List sessions failed with status ${res.status}`);
   return res.json();
 }
 
 export async function getSession(sessionId) {
-  const res = await fetch(`${getApiBase()}/sessions/${sessionId}`);
+  const res = await fetch(`${getApiBase()}/sessions/${sessionId}`, {
+    headers: getHeaders()
+  });
   if (!res.ok) throw new Error('Session not found');
   return res.json();
 }
@@ -83,7 +104,7 @@ export async function getSession(sessionId) {
 export async function createSession(title = 'New Recording', sessionType = 'general', recordingMode = 'audio') {
   const res = await fetch(`${getApiBase()}/sessions`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({
       title,
       session_type: sessionType,
@@ -94,6 +115,16 @@ export async function createSession(title = 'New Recording', sessionType = 'gene
   return res.json();
 }
 
+export async function updateSession(sessionId, updates) {
+  const res = await fetch(`${getApiBase()}/sessions/${sessionId}`, {
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(updates)
+  });
+  if (!res.ok) throw new Error(`Update session failed with status ${res.status}`);
+  return res.json();
+}
+
 export async function uploadAudioChunk(sessionId, chunkIndex, blob) {
   const formData = new FormData();
   formData.append('chunk_index', chunkIndex);
@@ -101,6 +132,7 @@ export async function uploadAudioChunk(sessionId, chunkIndex, blob) {
 
   const res = await fetch(`${getApiBase()}/sessions/${sessionId}/chunk`, {
     method: 'POST',
+    headers: getHeaders(),
     body: formData
   });
   if (!res.ok) throw new Error(`Chunk upload failed with status ${res.status}`);
@@ -114,6 +146,7 @@ export async function uploadAudio(sessionId, blob, durationSeconds = 0) {
 
   const res = await fetch(`${getApiBase()}/sessions/${sessionId}/upload`, {
     method: 'POST',
+    headers: getHeaders(),
     body: formData
   });
   if (!res.ok) throw new Error(`Upload failed with status ${res.status}`);
@@ -122,7 +155,8 @@ export async function uploadAudio(sessionId, blob, durationSeconds = 0) {
 
 export async function startAIProcessing(sessionId) {
   const res = await fetch(`${getApiBase()}/sessions/${sessionId}/process`, {
-    method: 'POST'
+    method: 'POST',
+    headers: getHeaders()
   });
   if (!res.ok) throw new Error(`Processing trigger failed with status ${res.status}`);
   return res.json();
@@ -131,7 +165,7 @@ export async function startAIProcessing(sessionId) {
 export async function translateNotes(sessionId, targetLanguage) {
   const res = await fetch(`${getApiBase()}/sessions/${sessionId}/translate`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ language: targetLanguage })
   });
   if (!res.ok) throw new Error(`Translation failed with status ${res.status}`);
@@ -140,11 +174,13 @@ export async function translateNotes(sessionId, targetLanguage) {
 
 export async function generatePDF(sessionId) {
   let res = await fetch(`${getApiBase()}/sessions/${sessionId}/pdf`, {
-    method: 'POST'
+    method: 'POST',
+    headers: getHeaders()
   });
   if (res.status === 405 || res.status === 404) {
     res = await fetch(`${getApiBase()}/sessions/${sessionId}/generate-pdf`, {
-      method: 'POST'
+      method: 'POST',
+      headers: getHeaders()
     });
   }
   if (!res.ok) {
@@ -176,6 +212,7 @@ export async function uploadVideoFile(file, title = '', language = 'English') {
 
   const res = await fetch(`${getApiBase()}/video/upload`, {
     method: 'POST',
+    headers: getHeaders(),
     body: formData
   });
   if (!res.ok) {
@@ -190,7 +227,7 @@ export const uploadVideoForAnalysis = uploadVideoFile;
 export async function analyzeVideoLink(url, language = 'English') {
   const res = await fetch(`${getApiBase()}/video/analyze-link`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ url, language })
   });
   if (!res.ok) {
@@ -201,14 +238,17 @@ export async function analyzeVideoLink(url, language = 'English') {
 }
 
 export async function getVideoAnalysis(sessionId) {
-  const res = await fetch(`${getApiBase()}/sessions/${sessionId}/video-analysis`);
+  const res = await fetch(`${getApiBase()}/sessions/${sessionId}/video-analysis`, {
+    headers: getHeaders()
+  });
   if (!res.ok) throw new Error('Video analysis not found');
   return res.json();
 }
 
 export async function deleteSession(sessionId) {
   const res = await fetch(`${getApiBase()}/sessions/${sessionId}`, {
-    method: 'DELETE'
+    method: 'DELETE',
+    headers: getHeaders()
   });
   if (!res.ok) throw new Error(`Delete session failed with status ${res.status}`);
   return res.json();

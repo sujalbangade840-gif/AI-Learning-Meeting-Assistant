@@ -361,6 +361,7 @@ export default function App() {
               setVideoSessionId(null);
               setView('video_analyzer');
             }}
+            onRefreshSessions={loadSessionsList}
           />
         )}
 

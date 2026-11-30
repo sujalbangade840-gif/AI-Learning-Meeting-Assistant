@@ -5,7 +5,7 @@ import threading
 import re
 from datetime import datetime
 from typing import Dict, Any, Optional
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, BackgroundTasks
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, BackgroundTasks, Header
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
@@ -82,6 +82,10 @@ class SessionCreate(BaseModel):
     session_type: Optional[str] = "general"
     recording_mode: Optional[str] = "audio" # "audio", "screen", "screen_audio"
 
+class SessionUpdate(BaseModel):
+    title: Optional[str] = None
+    session_type: Optional[str] = None
+
 class SettingsUpdate(BaseModel):
     ai_mode: Optional[str] = "offline" # "offline" or "cloud"
     ollama_model: Optional[str] = "qwen2.5:1.5b"
@@ -153,21 +157,21 @@ def update_settings(settings: SettingsUpdate):
     return {"message": "Settings updated successfully"}
 
 @app.get("/api/sessions")
-def list_sessions():
-    sessions = database.list_sessions()
+def list_sessions(x_user_id: Optional[str] = Header(None, alias="X-User-Id")):
+    sessions = database.list_sessions(user_id=x_user_id)
     return {"sessions": sessions}
 
 @app.get("/api/sessions/{session_id}")
-def get_session(session_id: str):
+def get_session(session_id: str, x_user_id: Optional[str] = Header(None, alias="X-User-Id")):
     if not SAFE_UUID_REGEX.match(session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID format")
-    session = database.get_session(session_id)
+    session = database.get_session(session_id, user_id=x_user_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     return session
 
 @app.post("/api/sessions")
-def create_session(payload: SessionCreate):
+def create_session(payload: SessionCreate, x_user_id: Optional[str] = Header(None, alias="X-User-Id")):
     session_id = str(uuid.uuid4())
     rec_mode = payload.recording_mode or "audio"
     has_vid = 1 if rec_mode in ("screen", "screen_audio") else 0
@@ -180,12 +184,14 @@ def create_session(payload: SessionCreate):
         "progress": 0,
         "progress_message": "Ready to record",
         "recording_mode": rec_mode,
-        "has_video": has_vid
+        "has_video": has_vid,
+        "user_id": x_user_id or "default_user"
     }
     created = database.create_session(session_data)
     return created
 
 @app.post("/api/sessions/{session_id}/audio")
+@app.post("/api/sessions/{session_id}/upload")
 async def upload_audio(
     session_id: str,
     file: UploadFile = File(...),
@@ -246,6 +252,7 @@ def get_session_video(session_id: str):
     return FileResponse(video_path, media_type="video/webm")
 
 @app.post("/api/sessions/{session_id}/audio-chunk")
+@app.post("/api/sessions/{session_id}/chunk")
 async def upload_audio_chunk(
     session_id: str,
     chunk_index: int = Form(...),
@@ -451,11 +458,35 @@ async def download_pdf(session_id: str):
         filename=filename
     )
 
-@app.delete("/api/sessions/{session_id}")
-def delete_session(session_id: str):
+@app.patch("/api/sessions/{session_id}")
+def update_session_meta(
+    session_id: str,
+    payload: SessionUpdate,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id")
+):
     if not SAFE_UUID_REGEX.match(session_id):
-        raise HTTPException(status_code=400, detail="Invalid session ID")
-    success = database.delete_session(session_id)
+        raise HTTPException(status_code=400, detail="Invalid session ID format")
+    session = database.get_session(session_id, user_id=x_user_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    
+    updates = {}
+    if payload.title is not None:
+        clean_title = re.sub(r"[<>\"']", "", payload.title.strip())[:120]
+        if clean_title:
+            updates["title"] = clean_title
+    if payload.session_type is not None:
+        updates["session_type"] = payload.session_type.strip()[:40]
+    
+    if updates:
+        database.update_session(session_id, updates)
+    return database.get_session(session_id)
+
+@app.delete("/api/sessions/{session_id}")
+def delete_session(session_id: str, x_user_id: Optional[str] = Header(None, alias="X-User-Id")):
+    if not SAFE_UUID_REGEX.match(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID format")
+    success = database.delete_session(session_id, user_id=x_user_id)
     if not success:
         raise HTTPException(status_code=404, detail="Session not found")
     return {"message": "Session deleted successfully"}
