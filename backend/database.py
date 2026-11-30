@@ -120,7 +120,8 @@ def get_session(session_id: str, user_id: Optional[str] = None) -> Optional[Dict
         return None
     d = dict(row)
     if user_id and user_id != "admin":
-        if d.get("user_id") and d["user_id"] not in (user_id, "default_user"):
+        session_owner = d.get("user_id") or "default_user"
+        if session_owner != user_id:
             return None
     if d.get("notes_json"):
         try:
@@ -144,9 +145,9 @@ def list_sessions(user_id: Optional[str] = None) -> List[Dict[str, Any]]:
     conn = get_connection()
     cursor = conn.cursor()
     if user_id and user_id != "admin":
-        cursor.execute("SELECT id, title, session_type, created_at, duration_seconds, status, progress, language_detected, pdf_path, recording_mode, has_video, file_size, video_url, analysis_type, user_id FROM sessions WHERE user_id = ? OR user_id = 'default_user' ORDER BY created_at DESC", (user_id,))
+        cursor.execute("SELECT id, title, session_type, created_at, duration_seconds, status, progress, language_detected, pdf_path, recording_mode, has_video, file_size, video_url, analysis_type, user_id FROM sessions WHERE user_id = ? ORDER BY created_at DESC", (user_id,))
     else:
-        cursor.execute("SELECT id, title, session_type, created_at, duration_seconds, status, progress, language_detected, pdf_path, recording_mode, has_video, file_size, video_url, analysis_type, user_id FROM sessions ORDER BY created_at DESC")
+        cursor.execute("SELECT id, title, session_type, created_at, duration_seconds, status, progress, language_detected, pdf_path, recording_mode, has_video, file_size, video_url, analysis_type, user_id FROM sessions WHERE user_id = 'default_user' ORDER BY created_at DESC")
     rows = cursor.fetchall()
     conn.close()
     return [dict(r) for r in rows]

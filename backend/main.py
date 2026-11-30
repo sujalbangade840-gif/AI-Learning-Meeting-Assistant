@@ -3,9 +3,12 @@ import uuid
 import asyncio
 import threading
 import re
+import logging
 from datetime import datetime
 from typing import Dict, Any, Optional
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, BackgroundTasks, Header
+
+logger = logging.getLogger("main")
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, BackgroundTasks, Header, Query, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
@@ -21,6 +24,7 @@ import video_vision_service
 import video_intelligence
 import video_pipeline
 import unified_engine
+import security_guard
 
 # Initialize database and recover interrupted jobs
 database.init_db()
@@ -37,21 +41,40 @@ app = FastAPI(
     version="2.0.0"
 )
 
-# Security headers middleware
+# Comprehensive Production Security Headers Middleware
 @app.middleware("http")
-async def add_security_headers(request, call_next):
+async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    response.headers["Permissions-Policy"] = "camera=(), geolocation=(), payment=(), usb=()"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob: https:; "
+        "media-src 'self' blob:; "
+        "connect-src 'self' https: http:; "
+        "font-src 'self' data:; "
+        "frame-ancestors 'none';"
+    )
     return response
 
-# Standard CORS configuration
+# Configurable CORS Policy
+raw_origins = os.getenv("CORS_ALLOWED_ORIGINS", "").strip()
+if raw_origins:
+    cors_origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
+else:
+    cors_origins = ["*"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -143,41 +166,61 @@ def get_settings():
     }
 
 @app.post("/api/settings")
-def update_settings(settings: SettingsUpdate):
-    if settings.ai_mode:
-        database.set_setting("ai_mode", settings.ai_mode.strip())
-    if settings.ollama_model:
-        database.set_setting("ollama_model", settings.ollama_model.strip())
-    if settings.whisper_model:
-        database.set_setting("whisper_model", settings.whisper_model.strip())
-    if settings.default_output_language:
-        database.set_setting("default_output_language", settings.default_output_language.strip())
-    if settings.theme:
-        database.set_setting("theme", settings.theme.strip())
+def update_settings(
+    settings: SettingsUpdate,
+    request: Request,
+    x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")
+):
+    security_guard.check_rate_limit(request, is_heavy=False)
+    security_guard.verify_admin_authorization(request, x_admin_key)
+    validated = security_guard.validate_settings_input(settings.model_dump())
+    for k, v in validated.items():
+        database.set_setting(k, v)
     return {"message": "Settings updated successfully"}
 
 @app.get("/api/sessions")
-def list_sessions(x_user_id: Optional[str] = Header(None, alias="X-User-Id")):
-    sessions = database.list_sessions(user_id=x_user_id)
+def list_sessions(
+    request: Request,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    user_id: Optional[str] = Query(None)
+):
+    security_guard.check_rate_limit(request, is_heavy=False)
+    eff_user = security_guard.resolve_effective_user(x_user_id, user_id)
+    sessions = database.list_sessions(user_id=eff_user)
     return {"sessions": sessions}
 
 @app.get("/api/sessions/{session_id}")
-def get_session(session_id: str, x_user_id: Optional[str] = Header(None, alias="X-User-Id")):
+def get_session(
+    session_id: str,
+    request: Request,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    user_id: Optional[str] = Query(None)
+):
+    security_guard.check_rate_limit(request, is_heavy=False)
     if not SAFE_UUID_REGEX.match(session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID format")
-    session = database.get_session(session_id, user_id=x_user_id)
+    eff_user = security_guard.resolve_effective_user(x_user_id, user_id)
+    session = database.get_session(session_id, user_id=eff_user)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     return session
 
 @app.post("/api/sessions")
-def create_session(payload: SessionCreate, x_user_id: Optional[str] = Header(None, alias="X-User-Id")):
+def create_session(
+    payload: SessionCreate,
+    request: Request,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    user_id: Optional[str] = Query(None)
+):
+    security_guard.check_rate_limit(request, is_heavy=False)
     session_id = str(uuid.uuid4())
     rec_mode = payload.recording_mode or "audio"
     has_vid = 1 if rec_mode in ("screen", "screen_audio") else 0
+    eff_user = security_guard.resolve_effective_user(x_user_id, user_id)
+    clean_title = re.sub(r"[<>\"']", "", (payload.title or f"Recording {datetime.now().strftime('%Y-%m-%d %H:%M')}").strip())[:120]
     session_data = {
         "id": session_id,
-        "title": payload.title or f"Recording {datetime.now().strftime('%Y-%m-%d %H:%M')}",
+        "title": clean_title,
         "session_type": payload.session_type or "general",
         "created_at": datetime.now().isoformat(),
         "status": "recording",
@@ -185,7 +228,7 @@ def create_session(payload: SessionCreate, x_user_id: Optional[str] = Header(Non
         "progress_message": "Ready to record",
         "recording_mode": rec_mode,
         "has_video": has_vid,
-        "user_id": x_user_id or "default_user"
+        "user_id": eff_user
     }
     created = database.create_session(session_data)
     return created
@@ -194,13 +237,18 @@ def create_session(payload: SessionCreate, x_user_id: Optional[str] = Header(Non
 @app.post("/api/sessions/{session_id}/upload")
 async def upload_audio(
     session_id: str,
+    request: Request,
     file: UploadFile = File(...),
-    duration_seconds: float = Form(0.0)
+    duration_seconds: float = Form(0.0),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    user_id: Optional[str] = Query(None)
 ):
+    security_guard.check_rate_limit(request, is_heavy=True)
     if not SAFE_UUID_REGEX.match(session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID")
 
-    session = database.get_session(session_id)
+    eff_user = security_guard.resolve_effective_user(x_user_id, user_id)
+    session = database.get_session(session_id, user_id=eff_user)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
@@ -211,12 +259,31 @@ async def upload_audio(
         raise HTTPException(status_code=400, detail=f"Unsupported audio format: {ext}")
 
     audio_path = os.path.join(RECORDINGS_DIR, f"{session_id}.{ext}")
-    content = await file.read()
-    if len(content) > MAX_AUDIO_SIZE_BYTES:
-        raise HTTPException(status_code=413, detail="Audio file exceeds 500MB size limit")
 
+    # Read leading bytes for magic-byte integrity check
+    initial_chunk = await file.read(4096)
+    if not initial_chunk:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty")
+
+    is_valid_magic, magic_msg = security_guard.validate_media_magic_bytes(initial_chunk, ext)
+    if not is_valid_magic:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Security rejection: {magic_msg}. File content does not match declared extension .{ext}"
+        )
+
+    # Stream write in chunks to prevent OOM
+    total_bytes = len(initial_chunk)
     with open(audio_path, "wb") as buffer:
-        buffer.write(content)
+        buffer.write(initial_chunk)
+        while chunk := await file.read(1024 * 1024):
+            total_bytes += len(chunk)
+            if total_bytes > MAX_AUDIO_SIZE_BYTES:
+                buffer.close()
+                if os.path.exists(audio_path):
+                    os.remove(audio_path)
+                raise HTTPException(status_code=413, detail="Audio file exceeds 500MB size limit")
+            buffer.write(chunk)
 
     is_video = ext in {"webm", "mp4", "mkv"} and session.get("recording_mode") in ("screen", "screen_audio")
     database.update_session(session_id, {
@@ -225,7 +292,7 @@ async def upload_audio(
         "has_video": 1 if is_video else 0,
         "audio_format": ext,
         "duration_seconds": duration_seconds,
-        "file_size": len(content),
+        "file_size": total_bytes,
         "status": "recorded",
         "progress": 0,
         "progress_message": "Media safely saved locally."
@@ -234,34 +301,26 @@ async def upload_audio(
     return {
         "message": "Media saved successfully",
         "session_id": session_id,
-        "file_size": len(content),
+        "file_size": total_bytes,
         "duration_seconds": duration_seconds,
         "has_video": is_video
     }
-
-@app.get("/api/sessions/{session_id}/video")
-def get_session_video(session_id: str):
-    if not SAFE_UUID_REGEX.match(session_id):
-        raise HTTPException(status_code=400, detail="Invalid session ID")
-    session = database.get_session(session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
-    video_path = session.get("video_path") or session.get("audio_path")
-    if not video_path or not os.path.exists(video_path):
-        raise HTTPException(status_code=404, detail="Video recording not found")
-    return FileResponse(video_path, media_type="video/webm")
 
 @app.post("/api/sessions/{session_id}/audio-chunk")
 @app.post("/api/sessions/{session_id}/chunk")
 async def upload_audio_chunk(
     session_id: str,
+    request: Request,
     chunk_index: int = Form(...),
-    chunk_file: UploadFile = File(...)
+    chunk_file: UploadFile = File(...),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    user_id: Optional[str] = Query(None)
 ):
     if not SAFE_UUID_REGEX.match(session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID")
 
-    session = database.get_session(session_id)
+    eff_user = security_guard.resolve_effective_user(x_user_id, user_id)
+    session = database.get_session(session_id, user_id=eff_user)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
@@ -270,6 +329,15 @@ async def upload_audio_chunk(
     if len(content) > MAX_CHUNK_SIZE_BYTES:
         raise HTTPException(status_code=413, detail="Audio chunk exceeds 50MB limit")
 
+    # Magic byte check on first chunk of webm
+    if chunk_index == 0 and len(content) >= 4:
+        is_valid_magic, magic_msg = security_guard.validate_media_magic_bytes(content[:64], "webm")
+        if not is_valid_magic:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Security rejection: {magic_msg}. Chunk is not a valid WebM container."
+            )
+
     existing_size = os.path.getsize(audio_path) if os.path.exists(audio_path) and chunk_index > 0 else 0
     if existing_size + len(content) > MAX_AUDIO_SIZE_BYTES:
         raise HTTPException(status_code=413, detail="Total recording size exceeds 500MB limit")
@@ -277,6 +345,14 @@ async def upload_audio_chunk(
     mode = "wb" if chunk_index == 0 else "ab"
     with open(audio_path, mode) as buffer:
         buffer.write(content)
+
+    database.update_session(session_id, {
+        "audio_path": audio_path,
+        "audio_format": "webm",
+        "status": "recording"
+    })
+
+    return {"status": "chunk_saved", "chunk_index": chunk_index}
 
     database.update_session(session_id, {
         "audio_path": audio_path,
@@ -328,12 +404,22 @@ def run_video_background_task(
     run_unified_background_task(session_id, src, target_language=target_language)
 
 @app.post("/api/sessions/{session_id}/retry")
-async def retry_session(session_id: str, background_tasks: BackgroundTasks):
+async def retry_session(
+    session_id: str,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    user_id: Optional[str] = Query(None)
+):
+    security_guard.check_rate_limit(request, is_heavy=True)
     if not SAFE_UUID_REGEX.match(session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID")
-    session = database.get_session(session_id)
+
+    eff_user = security_guard.resolve_effective_user(x_user_id, user_id)
+    session = database.get_session(session_id, user_id=eff_user)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
+
     audio_path = session.get("audio_path")
     video_url = session.get("video_url")
     is_video = session.get("analysis_type") == "video" or session.get("has_video")
@@ -370,11 +456,19 @@ async def retry_session(session_id: str, background_tasks: BackgroundTasks):
     return {"message": "Processing retried", "session_id": session_id, "input_source": input_source, "status": "processing"}
 
 @app.post("/api/sessions/{session_id}/process")
-async def process_session(session_id: str, background_tasks: BackgroundTasks):
+async def process_session(
+    session_id: str,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    user_id: Optional[str] = Query(None)
+):
+    security_guard.check_rate_limit(request, is_heavy=True)
     if not SAFE_UUID_REGEX.match(session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID")
 
-    session = database.get_session(session_id)
+    eff_user = security_guard.resolve_effective_user(x_user_id, user_id)
+    session = database.get_session(session_id, user_id=eff_user)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
@@ -413,11 +507,18 @@ async def process_session(session_id: str, background_tasks: BackgroundTasks):
 
 @app.post("/api/sessions/{session_id}/generate-pdf")
 @app.post("/api/sessions/{session_id}/pdf")
-async def generate_pdf(session_id: str):
+async def generate_pdf(
+    session_id: str,
+    request: Request,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    user_id: Optional[str] = Query(None)
+):
+    security_guard.check_rate_limit(request, is_heavy=True)
     if not SAFE_UUID_REGEX.match(session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID")
 
-    session = database.get_session(session_id)
+    eff_user = security_guard.resolve_effective_user(x_user_id, user_id)
+    session = database.get_session(session_id, user_id=eff_user)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     if not session.get("notes") and not session.get("video_analysis"):
@@ -432,14 +533,22 @@ async def generate_pdf(session_id: str):
             "pdf_path": pdf_path
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"PDF generation failed: {str(e)}")
+        logger.error(f"PDF generation failed for session {session_id}: {e}")
+        raise HTTPException(status_code=500, detail="PDF generation failed due to an internal rendering error.")
 
 @app.get("/api/sessions/{session_id}/pdf")
-async def download_pdf(session_id: str):
+async def download_pdf(
+    session_id: str,
+    request: Request,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    user_id: Optional[str] = Query(None)
+):
+    security_guard.check_rate_limit(request, is_heavy=False)
     if not SAFE_UUID_REGEX.match(session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID")
 
-    session = database.get_session(session_id)
+    eff_user = security_guard.resolve_effective_user(x_user_id, user_id)
+    session = database.get_session(session_id, user_id=eff_user)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     
@@ -492,10 +601,18 @@ def delete_session(session_id: str, x_user_id: Optional[str] = Header(None, alia
     return {"message": "Session deleted successfully"}
 
 @app.post("/api/sessions/{session_id}/translate")
-async def translate_session(session_id: str, request: TranslateRequest):
+async def translate_session(
+    session_id: str,
+    request: TranslateRequest,
+    req_obj: Request,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    user_id: Optional[str] = Query(None)
+):
+    security_guard.check_rate_limit(req_obj, is_heavy=True)
     if not SAFE_UUID_REGEX.match(session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID")
-    session = database.get_session(session_id)
+    eff_user = security_guard.resolve_effective_user(x_user_id, user_id)
+    session = database.get_session(session_id, user_id=eff_user)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
@@ -517,7 +634,7 @@ async def translate_session(session_id: str, request: TranslateRequest):
                 detected_language=current_notes.get("detected_language", "English")
             )
         except Exception as e:
-            print(f"Warning: failed to reconstruct video_analysis from notes: {e}")
+            logger.warning(f"Failed to reconstruct video_analysis from notes: {e}")
 
     translated_va = None
     if current_va and current_va.get("video_overview"):
@@ -563,7 +680,7 @@ async def translate_session(session_id: str, request: TranslateRequest):
     try:
         pdf_service.generate_session_pdf(session_id, force_regenerate=True)
     except Exception as e:
-        print(f"Warning: PDF regeneration on translate failed: {e}")
+        logger.warning(f"PDF regeneration on translate failed: {e}")
 
     return {
         "session_id": session_id,
@@ -579,10 +696,14 @@ async def translate_session(session_id: str, request: TranslateRequest):
 @app.post("/api/video/upload")
 async def upload_video(
     background_tasks: BackgroundTasks,
+    request: Request,
     file: UploadFile = File(...),
     title: Optional[str] = Form(None),
-    language: Optional[str] = Form("English")
+    language: Optional[str] = Form("English"),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    user_id: Optional[str] = Form(None)
 ):
+    security_guard.check_rate_limit(request, is_heavy=True)
     ext = file.filename.rsplit(".", 1)[-1].lower() if "." in file.filename else ""
     if ext not in ALLOWED_VIDEO_EXTS:
         raise HTTPException(
@@ -590,13 +711,26 @@ async def upload_video(
             detail=f"Unsupported video format: .{ext}. Allowed formats: {', '.join(sorted(ALLOWED_VIDEO_EXTS))}"
         )
 
+    # Magic byte verification on initial bytes
+    initial_chunk = await file.read(4096)
+    if not initial_chunk:
+        raise HTTPException(status_code=400, detail="Uploaded video file is empty")
+
+    is_valid_magic, magic_msg = security_guard.validate_media_magic_bytes(initial_chunk, ext)
+    if not is_valid_magic:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Security rejection: {magic_msg}. File content does not match declared extension .{ext}"
+        )
+
     session_id = str(uuid.uuid4())
     video_filename = f"{session_id}.{ext}"
     video_path = os.path.join(RECORDINGS_DIR, video_filename)
 
-    total_bytes = 0
+    total_bytes = len(initial_chunk)
     try:
         with open(video_path, "wb") as buffer:
+            buffer.write(initial_chunk)
             while chunk := await file.read(1024 * 1024):  # 1MB chunks
                 total_bytes += len(chunk)
                 if total_bytes > MAX_AUDIO_SIZE_BYTES:
@@ -610,9 +744,11 @@ async def upload_video(
     except Exception as e:
         if os.path.exists(video_path):
             os.remove(video_path)
-        raise HTTPException(status_code=500, detail=f"Failed to save video: {str(e)}")
+        logger.error(f"Failed to save video: {e}")
+        raise HTTPException(status_code=500, detail="Failed to save video media securely.")
 
-    clean_title = (title or file.filename or "Video Upload").strip()
+    eff_user = security_guard.resolve_effective_user(x_user_id, user_id)
+    clean_title = re.sub(r"[<>\"']", "", (title or file.filename or "Video Upload").strip())[:120]
     target_lang = (language or "English").strip()
     session_data = {
         "id": session_id,
@@ -620,13 +756,15 @@ async def upload_video(
         "session_type": "video_analyzer",
         "recording_mode": "video",
         "audio_path": video_path,
+        "video_path": video_path,
         "audio_format": ext,
         "file_size": total_bytes,
         "status": "processing",
         "progress": 5,
         "progress_message": "Video uploaded successfully. Initializing video pipeline...",
         "analysis_type": "video",
-        "output_language": target_lang
+        "output_language": target_lang,
+        "user_id": eff_user
     }
     database.create_session(session_data)
 
@@ -648,8 +786,12 @@ async def upload_video(
 @app.post("/api/video/analyze-link")
 async def analyze_video_link(
     request: VideoLinkRequest,
-    background_tasks: BackgroundTasks
+    req_obj: Request,
+    background_tasks: BackgroundTasks,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    user_id: Optional[str] = Query(None)
 ):
+    security_guard.check_rate_limit(req_obj, is_heavy=True)
     url = (request.url or "").strip()
     if not url:
         raise HTTPException(status_code=400, detail="Video URL is required")
@@ -664,9 +806,10 @@ async def analyze_video_link(
 
     # Fetch preliminary metadata safely
     meta = video_url_service.get_video_metadata(url)
-    title = meta.get("title") or "Online Video"
+    title = re.sub(r"[<>\"']", "", (meta.get("title") or "Online Video").strip())[:120]
     duration = meta.get("duration") or 0
 
+    eff_user = security_guard.resolve_effective_user(x_user_id, user_id)
     target_lang = (request.language or "English").strip()
     session_id = str(uuid.uuid4())
     session_data = {
@@ -680,7 +823,8 @@ async def analyze_video_link(
         "progress": 5,
         "progress_message": "Video URL validated. Queueing secure download & analysis...",
         "analysis_type": "video",
-        "output_language": target_lang
+        "output_language": target_lang,
+        "user_id": eff_user
     }
     database.create_session(session_data)
 
@@ -700,10 +844,17 @@ async def analyze_video_link(
     }
 
 @app.get("/api/sessions/{session_id}/video-analysis")
-def get_video_analysis(session_id: str):
+def get_video_analysis(
+    session_id: str,
+    request: Request,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    user_id: Optional[str] = Query(None)
+):
+    security_guard.check_rate_limit(request, is_heavy=False)
     if not SAFE_UUID_REGEX.match(session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID")
-    session = database.get_session(session_id)
+    eff_user = security_guard.resolve_effective_user(x_user_id, user_id)
+    session = database.get_session(session_id, user_id=eff_user)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
@@ -724,11 +875,23 @@ def get_video_analysis(session_id: str):
     }
 
 @app.get("/api/sessions/{session_id}/frames/{filename}")
-def get_session_frame(session_id: str, filename: str):
+def get_session_frame(
+    session_id: str,
+    filename: str,
+    request: Request,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    user_id: Optional[str] = Query(None)
+):
+    security_guard.check_rate_limit(request, is_heavy=False)
     if not SAFE_UUID_REGEX.match(session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID")
     if not re.match(r"^[a-zA-Z0-9_\-\.]+\.(jpg|jpeg|png|webp)$", filename, re.IGNORECASE):
         raise HTTPException(status_code=400, detail="Invalid frame filename")
+
+    eff_user = security_guard.resolve_effective_user(x_user_id, user_id)
+    session = database.get_session(session_id, user_id=eff_user)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
 
     frame_path = os.path.join(FRAMES_DIR, session_id, filename)
     # Prevent directory traversal attacks
@@ -743,10 +906,17 @@ def get_session_frame(session_id: str, filename: str):
     return FileResponse(resolved_path, media_type="image/jpeg")
 
 @app.get("/api/sessions/{session_id}/video")
-def get_session_video(session_id: str):
+def get_session_video(
+    session_id: str,
+    request: Request,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    user_id: Optional[str] = Query(None)
+):
+    security_guard.check_rate_limit(request, is_heavy=False)
     if not SAFE_UUID_REGEX.match(session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID")
-    session = database.get_session(session_id)
+    eff_user = security_guard.resolve_effective_user(x_user_id, user_id)
+    session = database.get_session(session_id, user_id=eff_user)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
