@@ -12,7 +12,10 @@ import {
   Play,
   CheckCircle2,
   ShieldCheck,
-  Video
+  Video,
+  AlertCircle,
+  ArrowRight,
+  Laptop
 } from 'lucide-react';
 import { getPDFDownloadUrl } from '../services/api';
 
@@ -186,18 +189,45 @@ export default function HomeView({
               </label>
             </div>
 
-            {/* Primary Action Button */}
+            {/* Primary Action Button or Mobile Screen Fallback */}
             <div className="pt-2">
-              <button
-                type="button"
-                onClick={handleStart}
-                className="w-full sm:w-auto px-8 py-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-zinc-200 text-white dark:text-zinc-900 font-semibold text-sm transition-colors flex items-center justify-center gap-2 shadow-xs"
-              >
-                {activeTab === 'screen' ? <Monitor className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                <span>
-                  {activeTab === 'screen' ? 'Start Screen Recording' : 'Start Audio Recording'}
-                </span>
-              </button>
+              {activeTab === 'screen' && typeof navigator !== 'undefined' && (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') ? (
+                <div className="p-3.5 rounded-lg border border-amber-300 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/20 text-xs space-y-2.5">
+                  <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200 font-medium">
+                    <Laptop className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>Live screen capture is only supported in Desktop browsers (PC / Mac).</span>
+                  </div>
+                  <p className="text-amber-800 dark:text-amber-300 leading-relaxed text-[11px]">
+                    Mobile operating systems (Android / iOS) block web browsers from capturing the device screen directly for security reasons.
+                  </p>
+                  <div className="text-amber-800 dark:text-amber-300 text-[11px] space-y-1">
+                    <p className="font-semibold text-amber-900 dark:text-amber-200">How to analyze your mobile screen:</p>
+                    <ol className="list-decimal list-inside space-y-0.5 pl-1 text-[11px]">
+                      <li>Record your screen with your phone's built-in Screen Recorder (Quick Settings / Control Center).</li>
+                      <li>Click the button below to upload your recorded screen video directly!</li>
+                    </ol>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenVideoAnalyzer()}
+                    className="w-full sm:w-auto px-4 py-2 rounded-md bg-amber-700 hover:bg-amber-800 dark:bg-amber-600 dark:hover:bg-amber-500 text-white font-medium text-xs transition-colors flex items-center justify-center gap-2 shadow-2xs"
+                  >
+                    <span>Upload Mobile Screen Video</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleStart}
+                  className="w-full sm:w-auto px-8 py-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-zinc-200 text-white dark:text-zinc-900 font-semibold text-sm transition-colors flex items-center justify-center gap-2 shadow-xs"
+                >
+                  {activeTab === 'screen' ? <Monitor className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  <span>
+                    {activeTab === 'screen' ? 'Start Screen Recording' : 'Start Audio Recording'}
+                  </span>
+                </button>
+              )}
             </div>
 
           </div>

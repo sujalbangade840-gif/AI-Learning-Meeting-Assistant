@@ -71,7 +71,7 @@ class ScreenRecorderService {
     this.pauseStartTime = null;
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-      throw new Error('Screen capture is not supported in this browser or environment.');
+      throw new Error('Screen capture is not supported on mobile devices or this browser. Mobile operating systems (Android/iOS) restrict live browser screen capture. Please use a desktop browser (PC/Mac/Laptop) or record with your phone screen recorder and upload the video file in the Video Analyzer tab.');
     }
 
     // 1. Request Display Media (Screen / Window / Tab)
