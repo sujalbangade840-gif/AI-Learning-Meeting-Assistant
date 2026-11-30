@@ -21,6 +21,7 @@ backend/__pycache__/
 
 # Local database and binary files
 backend/storage/assistant.db
+backend/storage/app.db
 backend/storage/models/
 cloudflared.exe
 .pytest_cache/

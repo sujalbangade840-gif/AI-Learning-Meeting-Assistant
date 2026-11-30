@@ -1,4 +1,4 @@
-export const DEFAULT_LIVE_TUNNEL = 'https://operating-brunswick-either-speakers.trycloudflare.com';
+export const DEFAULT_LIVE_TUNNEL = 'https://rolled-enjoy-marked-encoding.trycloudflare.com';
 
 export function getApiBase() {
   // 1. Check user-configured backend URL in localStorage

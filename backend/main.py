@@ -20,6 +20,7 @@ import video_url_service
 import video_vision_service
 import video_intelligence
 import video_pipeline
+import unified_engine
 
 # Initialize database and recover interrupted jobs
 database.init_db()
@@ -278,17 +279,32 @@ async def upload_audio_chunk(
 
     return {"status": "chunk_saved", "chunk_index": chunk_index}
 
-def run_offline_background_task(session_id: str, audio_path: str):
+def run_unified_background_task(
+    session_id: str,
+    input_source: str, # "audio_recording" | "screen_recording" | "video_upload" | "video_url"
+    target_language: str = "English"
+):
     with PIPELINE_LOCK:
         try:
-            offline_pipeline.run_offline_session_processing(session_id, audio_path)
+            unified_engine.run_unified_processing_pipeline(
+                session_id=session_id,
+                input_source=input_source,
+                target_language=target_language
+            )
         except Exception as e:
+            print(f"[Error] Unified processing failed for {session_id}: {e}")
             database.update_session(session_id, {
                 "status": "error",
                 "progress": 0,
                 "error_message": str(e),
                 "progress_message": f"Processing failed: {str(e)}"
             })
+
+def run_offline_background_task(session_id: str, audio_path: str):
+    session = database.get_session(session_id) or {}
+    is_screen = session.get("recording_mode") in ("screen", "screen_audio") or session.get("has_video")
+    src = "screen_recording" if is_screen else "audio_recording"
+    run_unified_background_task(session_id, src, target_language=session.get("output_language", "English"))
 
 def run_video_background_task(
     session_id: str,
@@ -297,22 +313,8 @@ def run_video_background_task(
     is_url: bool = False,
     target_language: str = "English"
 ):
-    with PIPELINE_LOCK:
-        try:
-            video_pipeline.run_video_analysis_pipeline(
-                session_id=session_id,
-                video_path=video_path,
-                video_url=video_url,
-                is_url=is_url,
-                target_language=target_language
-            )
-        except Exception as e:
-            database.update_session(session_id, {
-                "status": "error",
-                "progress": 0,
-                "error_message": str(e),
-                "progress_message": f"Video analysis failed: {str(e)}"
-            })
+    src = "video_url" if is_url else "video_upload"
+    run_unified_background_task(session_id, src, target_language=target_language)
 
 @app.post("/api/sessions/{session_id}/retry")
 async def retry_session(session_id: str, background_tasks: BackgroundTasks):
@@ -323,30 +325,38 @@ async def retry_session(session_id: str, background_tasks: BackgroundTasks):
         raise HTTPException(status_code=404, detail="Session not found")
     audio_path = session.get("audio_path")
     video_url = session.get("video_url")
-    is_video = session.get("analysis_type") == "video"
+    is_video = session.get("analysis_type") == "video" or session.get("has_video")
+    rec_mode = session.get("recording_mode", "")
 
     if not audio_path and not video_url:
         raise HTTPException(status_code=400, detail="No media or URL found for retry")
 
+    if video_url:
+        input_source = "video_url"
+    elif is_video and rec_mode in ("screen", "screen_audio"):
+        input_source = "screen_recording"
+    elif is_video:
+        input_source = "video_upload"
+    else:
+        input_source = "audio_recording"
+
+    target_lang = session.get("output_language", "English")
+
     database.update_session(session_id, {
         "status": "processing",
         "progress": 5,
-        "progress_message": "Retrying AI intelligence engine...",
+        "progress_message": f"Retrying unified intelligence engine ({input_source.replace('_', ' ')})...",
         "error_message": None
     })
 
-    if is_video:
-        background_tasks.add_task(
-            run_video_background_task,
-            session_id,
-            video_path=audio_path,
-            video_url=video_url,
-            is_url=bool(video_url and not (audio_path and os.path.exists(audio_path)))
-        )
-    else:
-        background_tasks.add_task(run_offline_background_task, session_id, audio_path)
+    background_tasks.add_task(
+        run_unified_background_task,
+        session_id=session_id,
+        input_source=input_source,
+        target_language=target_lang
+    )
 
-    return {"message": "Processing retried", "session_id": session_id, "status": "processing"}
+    return {"message": "Processing retried", "session_id": session_id, "input_source": input_source, "status": "processing"}
 
 @app.post("/api/sessions/{session_id}/process")
 async def process_session(session_id: str, background_tasks: BackgroundTasks):
@@ -359,24 +369,34 @@ async def process_session(session_id: str, background_tasks: BackgroundTasks):
 
     audio_path = session.get("audio_path")
     if not audio_path or not os.path.exists(audio_path):
-        raise HTTPException(status_code=400, detail="No recorded audio file found for this session")
+        raise HTTPException(status_code=400, detail="No recorded media file found for this session")
 
     # If already processing, prevent duplicate triggers
     if session.get("status") == "processing":
         return {"message": "Session is already processing", "session_id": session_id}
 
+    is_screen = session.get("recording_mode") in ("screen", "screen_audio") or session.get("has_video")
+    input_source = "screen_recording" if is_screen else "audio_recording"
+    target_lang = session.get("output_language", "English")
+
     database.update_session(session_id, {
         "status": "processing",
         "progress": 5,
-        "progress_message": "Initializing 100% offline intelligence engine...",
+        "progress_message": f"Initializing unified intelligence engine ({input_source.replace('_', ' ')})...",
         "error_message": None
     })
 
-    background_tasks.add_task(run_offline_background_task, session_id, audio_path)
+    background_tasks.add_task(
+        run_unified_background_task,
+        session_id=session_id,
+        input_source=input_source,
+        target_language=target_lang
+    )
 
     return {
-        "message": "Offline processing initiated",
+        "message": "Unified processing initiated",
         "session_id": session_id,
+        "input_source": input_source,
         "status": "processing"
     }
 

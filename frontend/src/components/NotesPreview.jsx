@@ -16,7 +16,15 @@ import {
   Sparkles,
   HelpCircle,
   Copy,
-  Check
+  Check,
+  Zap,
+  Image,
+  Scale,
+  GraduationCap,
+  Briefcase,
+  Wrench,
+  Radio,
+  BookOpen
 } from 'lucide-react';
 import DiagramRenderer from './DiagramRenderer';
 import { getPDFDownloadUrl, getVideoStreamUrl } from '../services/api';
@@ -35,7 +43,13 @@ export default function NotesPreview({
   const [copied, setCopied] = useState(false);
 
   const notes = session?.notes || {};
-  const isMeeting = session?.session_type === 'meeting';
+  const classification = notes?.classification || {};
+  const category = (classification?.category || session?.session_type || 'general').toLowerCase();
+  const isMeeting = category.includes('meeting') || category.includes('standup');
+  const isLecture = category.includes('lecture') || category.includes('class');
+  const isTutorial = category.includes('tutorial') || category.includes('demo');
+
+  const keyframes = session?.keyframes || notes?.keyframes || [];
 
   const handleLanguageChange = (lang) => {
     setSelectedLanguage(lang);
@@ -62,6 +76,13 @@ export default function NotesPreview({
         minute: '2-digit'
       })
     : 'Recently';
+
+  const getCategoryIcon = () => {
+    if (isLecture) return <GraduationCap className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />;
+    if (isMeeting) return <Briefcase className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />;
+    if (isTutorial) return <Wrench className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />;
+    return <BookOpen className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />;
+  };
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 space-y-6">
@@ -146,8 +167,9 @@ export default function NotesPreview({
         {/* Document Header & Metadata */}
         <header className="space-y-3 pb-6 border-b border-zinc-100 dark:border-zinc-800/80">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-medium px-2 py-0.5 rounded border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-700 dark:text-zinc-300 capitalize">
-              {session?.session_type || 'Session'}
+            <span className="inline-flex items-center gap-1 font-medium px-2 py-0.5 rounded border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-700 dark:text-zinc-300 capitalize">
+              {getCategoryIcon()}
+              <span>{category.replace('_', ' ')}</span>
             </span>
             <span className="text-zinc-400">&bull;</span>
             <span className="text-zinc-500 dark:text-zinc-400">
@@ -168,10 +190,15 @@ export default function NotesPreview({
             {notes?.session_title || session?.title || 'Session Notes'}
           </h1>
 
-          {notes?.language_notes && (
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 italic">
-              {notes.language_notes}
-            </p>
+          {/* Classification Rationale Banner */}
+          {classification?.rationale && (
+            <div className="p-2.5 rounded-md bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-400 flex items-start gap-2">
+              <Sparkles className="w-3.5 h-3.5 text-blue-500 flex-shrink-0 mt-0.5" />
+              <div>
+                <span className="font-semibold text-zinc-800 dark:text-zinc-200">AI Content Understanding: </span>
+                <span>{classification.rationale}</span>
+              </div>
+            </div>
           )}
         </header>
 
@@ -224,6 +251,18 @@ export default function NotesPreview({
           >
             Detailed Content
           </button>
+          {keyframes.length > 0 && (
+            <button
+              onClick={() => setActiveTab('keyframes')}
+              className={`px-3 py-1.5 rounded-md font-medium whitespace-nowrap transition-colors ${
+                activeTab === 'keyframes'
+                  ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+              }`}
+            >
+              Visual Keyframes ({keyframes.length})
+            </button>
+          )}
           {notes?.diagrams?.length > 0 && (
             <button
               onClick={() => setActiveTab('diagrams')}
@@ -234,6 +273,18 @@ export default function NotesPreview({
               }`}
             >
               Diagrams ({notes.diagrams.length})
+            </button>
+          )}
+          {(notes?.comparison_tables?.length > 0 || notes?.advantages_and_disadvantages?.length > 0) && (
+            <button
+              onClick={() => setActiveTab('comparisons')}
+              className={`px-3 py-1.5 rounded-md font-medium whitespace-nowrap transition-colors ${
+                activeTab === 'comparisons'
+                  ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+              }`}
+            >
+              Comparisons &amp; Tradeoffs
             </button>
           )}
           {notes?.definitions?.length > 0 && (
@@ -254,10 +305,22 @@ export default function NotesPreview({
               className={`px-3 py-1.5 rounded-md font-medium whitespace-nowrap transition-colors ${
                 activeTab === 'exam'
                   ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100'
-                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
               }`}
             >
               Exam Prep ({notes.exam_questions.length})
+            </button>
+          )}
+          {notes?.revision_notes?.length > 0 && (
+            <button
+              onClick={() => setActiveTab('revision')}
+              className={`px-3 py-1.5 rounded-md font-medium whitespace-nowrap transition-colors ${
+                activeTab === 'revision'
+                  ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+              }`}
+            >
+              Quick Revision
             </button>
           )}
         </div>
@@ -266,10 +329,59 @@ export default function NotesPreview({
         {(activeTab === 'all' || activeTab === 'summary') && notes?.transcript_summary && (
           <section className="space-y-2">
             <h2 className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-              Executive Summary
+              Executive Overview
             </h2>
             <div className="border-l-2 border-zinc-900 dark:border-zinc-200 pl-4 py-1 text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-line bg-zinc-50/60 dark:bg-zinc-800/30 rounded-r-md">
               {notes.transcript_summary}
+            </div>
+          </section>
+        )}
+
+        {/* Visual Keyframes Gallery (for Screen Recordings and Videos) */}
+        {(activeTab === 'all' || activeTab === 'keyframes') && keyframes.length > 0 && (
+          <section className="space-y-3 pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Image className="w-3.5 h-3.5 text-cyan-600" />
+                <span>Visual Keyframes &amp; On-Screen Text</span>
+              </h2>
+              <span className="text-[11px] text-zinc-400">
+                {keyframes.length} visual samples extracted
+              </span>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3 text-xs">
+              {keyframes.map((kf, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-lg border border-zinc-200 dark:border-zinc-800 overflow-hidden bg-zinc-50/40 dark:bg-zinc-900/60 flex flex-col"
+                >
+                  <div className="relative bg-black aspect-video flex items-center justify-center overflow-hidden">
+                    <img
+                      src={`/api/sessions/${session.id}/frames/${kf.frame_filename}`}
+                      alt={`Keyframe at ${kf.timestamp_formatted}`}
+                      className="w-full h-full object-cover"
+                      loading="lazy"
+                    />
+                    <div className="absolute top-2 left-2 bg-black/75 text-white text-[10px] px-1.5 py-0.5 rounded font-mono">
+                      {kf.timestamp_formatted}
+                    </div>
+                    <div className="absolute top-2 right-2 bg-zinc-900/80 text-zinc-200 text-[10px] px-1.5 py-0.5 rounded">
+                      {kf.scene_type}
+                    </div>
+                  </div>
+                  <div className="p-3 space-y-1.5 flex-1 flex flex-col justify-between">
+                    <p className="text-zinc-700 dark:text-zinc-300 text-[11px]">
+                      {kf.visual_observation}
+                    </p>
+                    {kf.ocr_text && (
+                      <div className="p-2 rounded bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-[10px] text-zinc-600 dark:text-zinc-400 font-mono">
+                        <span className="font-semibold block text-zinc-700 dark:text-zinc-300">Screen Text:</span>
+                        <p className="line-clamp-2">{kf.ocr_text}</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
           </section>
         )}
@@ -318,8 +430,8 @@ export default function NotesPreview({
                       {notes.meeting_action_items.map((act, idx) => (
                         <tr key={idx} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/30">
                           <td className="p-2.5 font-medium text-zinc-900 dark:text-zinc-100">{act.task}</td>
-                          <td className="p-2.5 text-zinc-600 dark:text-zinc-400">{act.assignee || '—'}</td>
-                          <td className="p-2.5 text-zinc-600 dark:text-zinc-400">{act.deadline || '—'}</td>
+                          <td className="p-2.5 text-zinc-600 dark:text-zinc-400">{act.assignee || 'Unspecified'}</td>
+                          <td className="p-2.5 text-zinc-600 dark:text-zinc-400">{act.deadline || 'Unspecified'}</td>
                           <td className="p-2.5">
                             <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
                               act.priority === 'High'
@@ -336,20 +448,6 @@ export default function NotesPreview({
                 </div>
               </div>
             )}
-
-            {/* Discussion Points & Responsibilities */}
-            {notes?.discussion_points?.length > 0 && (
-              <div className="space-y-1.5">
-                <h3 className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                  Key Discussion Points
-                </h3>
-                <ul className="list-disc list-inside space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
-                  {notes.discussion_points.map((pt, i) => (
-                    <li key={i}>{pt}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
           </section>
         )}
 
@@ -357,11 +455,11 @@ export default function NotesPreview({
         {(activeTab === 'all' || activeTab === 'notes') && notes?.detailed_notes?.length > 0 && (
           <section className="space-y-5 pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
             <h2 className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-              Detailed Notes
+              Topic-Wise Explanations
             </h2>
             <div className="space-y-5">
               {notes.detailed_notes.map((sec, idx) => (
-                <div key={idx} className="space-y-2">
+                <div key={idx} className="space-y-2 p-4 rounded-lg border border-zinc-100 dark:border-zinc-800/60 bg-zinc-50/30 dark:bg-zinc-900/40">
                   <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                     {sec.title}
                   </h3>
@@ -371,10 +469,29 @@ export default function NotesPreview({
                     </p>
                   )}
                   {sec.key_points?.length > 0 && (
-                    <ul className="space-y-1 pl-3 text-xs text-zinc-600 dark:text-zinc-400 list-disc">
-                      {sec.key_points.map((pt, pIdx) => (
-                        <li key={pIdx}>{pt}</li>
-                      ))}
+                    <ul className="space-y-1.5 pt-1 text-xs">
+                      {sec.key_points.map((pt, pIdx) => {
+                        const isAiSupp = pt.includes('[Supplementary AI Explanation]');
+                        const isCoreConcept = pt.startsWith('Core Concept:');
+                        return (
+                          <li key={pIdx} className="flex items-start gap-2">
+                            {isAiSupp ? (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-medium flex-shrink-0 mt-0.5">
+                                AI Explanation
+                              </span>
+                            ) : isCoreConcept ? (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-medium flex-shrink-0 mt-0.5">
+                                Core Concept
+                              </span>
+                            ) : (
+                              <span className="text-zinc-400 mt-0.5">&bull;</span>
+                            )}
+                            <span className="text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                              {pt.replace('[Supplementary AI Explanation]:', '').replace('Core Concept:', '')}
+                            </span>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
@@ -383,7 +500,69 @@ export default function NotesPreview({
           </section>
         )}
 
-        {/* 3. Core Definitions */}
+        {/* 3. Comparison Tables & Tradeoffs */}
+        {(activeTab === 'all' || activeTab === 'comparisons') && (notes?.comparison_tables?.length > 0 || notes?.advantages_and_disadvantages?.length > 0) && (
+          <section className="space-y-4 pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
+            <h2 className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+              <Scale className="w-3.5 h-3.5 text-blue-500" />
+              <span>Comparative Analysis &amp; Tradeoffs</span>
+            </h2>
+
+            {/* Comparison Tables */}
+            {notes?.comparison_tables?.map((ct, idx) => (
+              <div key={idx} className="space-y-2">
+                <h3 className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">{ct.title}</h3>
+                <div className="overflow-x-auto rounded-md border border-zinc-200 dark:border-zinc-800">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-blue-50/50 dark:bg-blue-950/40 text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-800">
+                      <tr>
+                        {ct.headers?.map((h, hIdx) => (
+                          <th key={hIdx} className="p-2.5 font-medium">{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60">
+                      {ct.rows?.map((r, rIdx) => (
+                        <tr key={rIdx} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/30">
+                          {r.map((cell, cIdx) => (
+                            <td key={cIdx} className="p-2.5 text-zinc-700 dark:text-zinc-300">{cell}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))}
+
+            {/* Advantages and Disadvantages */}
+            {notes?.advantages_and_disadvantages?.map((ad, idx) => (
+              <div key={idx} className="p-3.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50/30 dark:bg-zinc-900/40 space-y-2">
+                <h3 className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">{ad.concept}</h3>
+                <div className="grid sm:grid-cols-2 gap-3 text-xs">
+                  <div className="p-2.5 rounded bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 space-y-1">
+                    <span className="font-semibold text-emerald-800 dark:text-emerald-300 block">Advantages</span>
+                    <ul className="space-y-1 text-emerald-700 dark:text-emerald-400">
+                      {ad.advantages?.map((a, aIdx) => (
+                        <li key={aIdx}>✔ {a}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="p-2.5 rounded bg-rose-50/50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 space-y-1">
+                    <span className="font-semibold text-rose-800 dark:text-rose-300 block">Disadvantages / Tradeoffs</span>
+                    <ul className="space-y-1 text-rose-700 dark:text-rose-400">
+                      {ad.disadvantages?.map((d, dIdx) => (
+                        <li key={dIdx}>✖ {d}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {/* 4. Core Definitions */}
         {(activeTab === 'all' || activeTab === 'definitions') && notes?.definitions?.length > 0 && (
           <section className="space-y-3 pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
             <h2 className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
@@ -412,11 +591,11 @@ export default function NotesPreview({
           </section>
         )}
 
-        {/* 4. Diagrams */}
+        {/* 5. Diagrams */}
         {(activeTab === 'all' || activeTab === 'diagrams') && notes?.diagrams?.length > 0 && (
           <section className="space-y-3 pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
             <h2 className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-              Visual Diagrams
+              Visual Diagrams &amp; Concept Flowcharts
             </h2>
             <div className="space-y-4">
               {notes.diagrams.map((diag, idx) => (
@@ -426,27 +605,38 @@ export default function NotesPreview({
           </section>
         )}
 
-        {/* 5. Exam Preparation & QA */}
+        {/* 6. Exam Preparation & QA */}
         {(activeTab === 'all' || activeTab === 'exam') && notes?.exam_questions?.length > 0 && (
           <section className="space-y-3 pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
             <h2 className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-              Study &amp; Exam Questions
+              University Exam Questions (6-7 Mark Standard)
             </h2>
-            <div className="space-y-2.5 text-xs">
+            <div className="space-y-3 text-xs">
               {notes.exam_questions.map((eq, idx) => (
-                <div key={idx} className="p-3.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-2">
+                <div key={idx} className="p-4 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="font-medium text-zinc-900 dark:text-zinc-100">
+                    <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-sm">
                       Q{idx + 1}. {eq.question}
                     </span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400">
-                      {eq.difficulty || 'General'}
+                    <span className="text-[10px] px-2 py-0.5 rounded border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-semibold">
+                      {eq.difficulty || '6-7 Marks'}
                     </span>
                   </div>
                   {eq.sample_answer && (
-                    <p className="text-zinc-600 dark:text-zinc-400 pl-3 border-l border-zinc-200 dark:border-zinc-700 italic">
-                      Answer: {eq.sample_answer}
-                    </p>
+                    <div className="text-zinc-700 dark:text-zinc-300 pl-3 border-l-2 border-zinc-300 dark:border-zinc-700 space-y-1">
+                      <span className="text-[11px] font-semibold text-zinc-500 block uppercase tracking-wider">Model Answer:</span>
+                      <p className="leading-relaxed whitespace-pre-line">{eq.sample_answer}</p>
+                    </div>
+                  )}
+                  {eq.marking_points?.length > 0 && (
+                    <div className="pt-1">
+                      <span className="text-[11px] font-semibold text-zinc-500 block">Key Marking Scheme:</span>
+                      <ul className="list-disc list-inside text-zinc-600 dark:text-zinc-400 space-y-0.5">
+                        {eq.marking_points.map((mp, mIdx) => (
+                          <li key={mIdx}>{mp}</li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
                 </div>
               ))}
@@ -454,16 +644,34 @@ export default function NotesPreview({
           </section>
         )}
 
-        {/* 6. Key Takeaways */}
+        {/* 7. Quick 5-Minute Revision Notes */}
+        {(activeTab === 'all' || activeTab === 'revision') && notes?.revision_notes?.length > 0 && (
+          <section className="space-y-2 pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
+            <h2 className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider flex items-center gap-1">
+              <Zap className="w-3.5 h-3.5 text-amber-500" />
+              <span>Quick 5-Minute Revision Notes</span>
+            </h2>
+            <div className="grid sm:grid-cols-2 gap-2 text-xs">
+              {notes.revision_notes.map((rev, idx) => (
+                <div key={idx} className="p-2.5 rounded bg-amber-50/40 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 text-zinc-800 dark:text-zinc-200 flex items-start gap-2">
+                  <span className="text-amber-500 flex-shrink-0 mt-0.5">⚡</span>
+                  <span>{rev}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 8. Key Takeaways */}
         {(activeTab === 'all' || activeTab === 'summary') && notes?.key_takeaways?.length > 0 && (
           <section className="space-y-2 pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
             <h2 className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-              Key Takeaways
+              Core Strategic Takeaways
             </h2>
             <ul className="space-y-1.5 text-xs text-zinc-700 dark:text-zinc-300">
               {notes.key_takeaways.map((take, idx) => (
                 <li key={idx} className="flex items-start gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-zinc-400 flex-shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 flex-shrink-0 mt-0.5" />
                   <span>{take}</span>
                 </li>
               ))}

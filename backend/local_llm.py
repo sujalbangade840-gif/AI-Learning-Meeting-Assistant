@@ -72,20 +72,88 @@ def clean_json_response(raw_text: str) -> str:
     raw = re.sub(r",\s*([\]}])", r"\1", raw)
     return raw
 
+def repair_truncated_json(raw: str) -> str:
+    """Repairs truncated JSON strings by balancing unescaped quotes, braces, and brackets."""
+    raw = raw.strip()
+    if raw.startswith("```json"):
+        raw = raw[7:]
+    elif raw.startswith("```"):
+        raw = raw[3:]
+    if raw.endswith("```"):
+        raw = raw[:-3]
+    raw = raw.strip()
+    start = raw.find("{")
+    if start == -1:
+        return "{}"
+    raw = raw[start:]
+
+    # Remove any unescaped control chars
+    raw = re.sub(r"[\x00-\x1f]", " ", raw)
+    
+    try:
+        json.loads(raw)
+        return raw
+    except Exception:
+        pass
+
+    # Trace open quotes and brackets
+    in_string = False
+    escape = False
+    cleaned_chars = []
+    stack = []
+    
+    for c in raw:
+        if escape:
+            cleaned_chars.append(c)
+            escape = False
+            continue
+        if c == "\\":
+            cleaned_chars.append(c)
+            escape = True
+            continue
+        if c == '"':
+            in_string = not in_string
+            cleaned_chars.append(c)
+            continue
+        
+        if not in_string:
+            if c in ('{', '['):
+                stack.append(c)
+            elif c in ('}', ']'):
+                if stack:
+                    top = stack[-1]
+                    if (c == '}' and top == '{') or (c == ']' and top == '['):
+                        stack.pop()
+        cleaned_chars.append(c)
+
+    fixed = "".join(cleaned_chars)
+    if in_string:
+        fixed += '"'
+    
+    # Remove trailing comma before closing
+    fixed = re.sub(r",\s*$", "", fixed.strip())
+    
+    # Close remaining open brackets in reverse
+    while stack:
+        open_b = stack.pop()
+        if open_b == '{':
+            fixed = re.sub(r",\s*$", "", fixed.strip()) + "}"
+        elif open_b == '[':
+            fixed = re.sub(r",\s*$", "", fixed.strip()) + "]"
+    
+    return fixed
+
 def safe_parse_json(raw_text: str) -> Optional[Dict[str, Any]]:
-    """Attempts robust JSON parsing with sanitization."""
+    """Attempts robust JSON parsing with sanitization and structural truncation repair."""
     try:
         cleaned = clean_json_response(raw_text)
         return json.loads(cleaned)
-    except Exception as e:
-        logger.warning(f"Initial JSON parse failed: {e}. Attempting recovery.")
+    except Exception:
         try:
-            # Fallback: remove unescaped control characters
-            sanitized = re.sub(r"[\x00-\x1f]", " ", raw_text)
-            cleaned = clean_json_response(sanitized)
-            return json.loads(cleaned)
-        except Exception as e2:
-            logger.error(f"Failed to recover JSON: {e2}")
+            repaired = repair_truncated_json(raw_text)
+            return json.loads(repaired)
+        except Exception as e:
+            logger.error(f"Failed to recover JSON: {e}")
             return None
 
 def chunk_transcript(transcript: str, max_words_per_chunk: int = 400) -> List[str]:
@@ -240,20 +308,43 @@ Excerpt:
 Key facts:"""
 
 def call_ollama(prompt: str, model_name: str, num_predict: int = 1500, format_json: bool = True) -> str:
-    """Executes a single optimized local Ollama generation call."""
+    """Executes a single optimized local Ollama generation call with automatic fallback to available model."""
+    status = check_ollama_status()
+    available = status.get("models", [])
+    resolved_model = model_name
+    if available and not any(model_name in m or m in model_name for m in available):
+        # Fall back to best matching or first available model
+        for candidate in ["qwen2.5:1.5b", "qwen2.5", "llama3.2"]:
+            match = next((m for m in available if candidate in m), None)
+            if match:
+                resolved_model = match
+                break
+        else:
+            resolved_model = available[0]
+
     payload = {
-        "model": model_name,
+        "model": resolved_model,
         "prompt": prompt,
         "stream": False,
         "options": {
-            "temperature": 0.1,
+            "temperature": 0.3,
+            "top_p": 0.9,
+            "repeat_penalty": 1.18,
             "num_predict": num_predict
         }
     }
     if format_json:
         payload["format"] = "json"
 
-    resp = requests.post(f"{OLLAMA_BASE_URL}/api/generate", json=payload, timeout=180)
+    resp = requests.post(f"{OLLAMA_BASE_URL}/api/generate", json=payload, timeout=300)
+    if resp.status_code != 200:
+        err_msg = resp.text
+        if "token repeat limit" in err_msg or resp.status_code == 500:
+            logger.warning(f"Ollama repeat limit or 500 encountered: {err_msg}. Retrying with higher repeat_penalty & temp...")
+            payload["options"]["temperature"] = 0.5
+            payload["options"]["repeat_penalty"] = 1.25
+            resp = requests.post(f"{OLLAMA_BASE_URL}/api/generate", json=payload, timeout=300)
+
     if resp.status_code != 200:
         raise RuntimeError(f"Ollama returned HTTP {resp.status_code}: {resp.text}")
     return resp.json().get("response", "").strip()
