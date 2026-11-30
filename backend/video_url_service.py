@@ -181,3 +181,21 @@ def download_video_link(url: str, output_path: str, max_size_mb: int = 500) -> D
             "channel": info.get("uploader") or info.get("channel"),
             "file_path": output_path
         }
+
+def download_video_stream(url: str, session_id: str, max_size_mb: int = 500) -> Dict[str, Any]:
+    """
+    Downloads video stream for a session and returns a standardized download_path dict.
+    """
+    import os
+    storage_dir = os.path.join(os.path.dirname(__file__), "storage", "recordings")
+    os.makedirs(storage_dir, exist_ok=True)
+    output_path = os.path.join(storage_dir, f"{session_id}.mp4")
+    info = download_video_link(url, output_path, max_size_mb=max_size_mb)
+    return {
+        "download_path": output_path,
+        "file_path": output_path,
+        "title": info.get("title", "Video Analysis"),
+        "duration": info.get("duration", 0),
+        "thumbnail": info.get("thumbnail"),
+        "channel": info.get("channel")
+    }
