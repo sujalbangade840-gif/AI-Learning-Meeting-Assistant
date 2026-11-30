@@ -405,6 +405,7 @@ async def process_session(session_id: str, background_tasks: BackgroundTasks):
     }
 
 @app.post("/api/sessions/{session_id}/generate-pdf")
+@app.post("/api/sessions/{session_id}/pdf")
 async def generate_pdf(session_id: str):
     if not SAFE_UUID_REGEX.match(session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID")
@@ -412,11 +413,12 @@ async def generate_pdf(session_id: str):
     session = database.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
-    if not session.get("notes"):
-        raise HTTPException(status_code=400, detail="Cannot generate PDF without completed notes")
+    if not session.get("notes") and not session.get("video_analysis"):
+        raise HTTPException(status_code=400, detail="Cannot generate PDF without completed notes or video analysis")
 
     try:
-        pdf_path = pdf_service.generate_session_pdf(session_id)
+        pdf_path = pdf_service.generate_session_pdf(session_id, force_regenerate=True)
+        database.update_session(session_id, {"pdf_path": pdf_path})
         return {
             "message": "Offline PDF generated successfully",
             "pdf_url": f"/api/sessions/{session_id}/pdf",

@@ -139,10 +139,18 @@ export async function translateNotes(sessionId, targetLanguage) {
 }
 
 export async function generatePDF(sessionId) {
-  const res = await fetch(`${getApiBase()}/sessions/${sessionId}/pdf`, {
+  let res = await fetch(`${getApiBase()}/sessions/${sessionId}/pdf`, {
     method: 'POST'
   });
-  if (!res.ok) throw new Error(`PDF generation failed with status ${res.status}`);
+  if (res.status === 405 || res.status === 404) {
+    res = await fetch(`${getApiBase()}/sessions/${sessionId}/generate-pdf`, {
+      method: 'POST'
+    });
+  }
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.detail || `PDF generation failed with status ${res.status}`);
+  }
   return res.json();
 }
 
