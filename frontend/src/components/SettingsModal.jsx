@@ -235,11 +235,10 @@ export default function SettingsModal({ isOpen, onClose }) {
               onChange={(e) => setDefaultLang(e.target.value)}
               className="w-full text-xs px-2.5 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-500"
             >
-              <option value="original">Natural / Original (Hinglish/English)</option>
               <option value="English">English</option>
-              <option value="Hinglish">Hinglish</option>
               <option value="Hindi">Hindi (हिंदी)</option>
               <option value="Marathi">Marathi (मराठी)</option>
+              <option value="Hinglish">Hinglish (हिंग्लिश)</option>
             </select>
           </div>
 

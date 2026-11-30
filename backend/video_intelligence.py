@@ -12,12 +12,11 @@ Analyze the provided video transcript and visual observations, and produce a com
 
 CRITICAL LANGUAGE REQUIREMENT:
 You MUST output all textual descriptions, summaries, bullet points, topics, definitions, conclusions, and questions strictly in: {target_language}.
-- If target_language is "English", write in clear, fluent, professional English. Do NOT write in Urdu script, Arabic script, or any non-English script.
-- If target_language is "Hindi", write in standard Devanagari Hindi (हिंदी).
-- If target_language is "Hinglish", write in conversational Roman script Hindi/English.
-- If target_language is "Marathi", write in standard Devanagari Marathi (मराठी).
-- If target_language is "Urdu", write in standard Urdu (اردو).
-Never default to Urdu or Arabic script unless {target_language} is explicitly specified as Urdu.
+- If target_language is "English", write in clear, fluent, professional English.
+- If target_language is "Hindi", write in simple, natural, conversational everyday Hindi (सरल एवं व्यावहारिक बोलचाल की हिंदी). Strictly avoid overly pure, archaic, or difficult Sanskrit words. Keep technical and computer terms in standard English (computer, memory, process, CPU, code, lecture, exam).
+- If target_language is "Marathi", write in authentic Marathi language (अस्सल मराठी भाषा, उदा. "आहे", "नाही", "सांगितले आहे", "समजून घेऊया", "महत्त्वाचे मुद्दे"). Strictly do NOT use Hindi words or verbs like "है", "नहीं", "करते हैं", "यह", "वह", "बताएंगे".
+- If target_language is "Hinglish", write in conversational Roman script Indian Hinglish (e.g. "Is video mein hum seekhenge...", "Operating system hardware aur apps ke beech bridge ka kaam karta hai"). Keep technical terms in English.
+Do NOT output in any other language.
 
 GROUNDING & TRUTH RULES:
 1. Ground every claim strictly in the provided transcript and visual observations. Do NOT invent statements.
@@ -127,7 +126,6 @@ def analyze_video_content(
         "en": "English", "english": "English",
         "hi": "Hindi", "hindi": "Hindi",
         "mr": "Marathi", "marathi": "Marathi",
-        "ur": "Urdu", "urdu": "Urdu",
         "hinglish": "Hinglish", "original": "English"
     }
     chosen_lang = valid_langs.get((target_language or "").strip().lower(), target_language or "English")
@@ -229,7 +227,6 @@ def translate_video_analysis(
         "en": "English", "english": "English",
         "hi": "Hindi", "hindi": "Hindi",
         "mr": "Marathi", "marathi": "Marathi",
-        "ur": "Urdu", "urdu": "Urdu",
         "hinglish": "Hinglish", "original": "English"
     }
     chosen_lang = valid_langs.get((target_language or "").strip().lower(), target_language or "English")
@@ -292,25 +289,44 @@ def translate_video_analysis(
     if not numbered_lines:
         return res
 
-    lang_guidance = "standard Devanagari Hindi (हिंदी)" if chosen_lang == "Hindi" else (
-        "standard Devanagari Marathi (मराठी)" if chosen_lang == "Marathi" else (
-            "conversational Roman script Hinglish" if chosen_lang == "Hinglish" else chosen_lang
+    if chosen_lang == "Marathi":
+        lang_directive = (
+            "authentic Marathi language (अस्सल मराठी भाषा).\n"
+            "STRICT MARATHI RULES:\n"
+            "1. Use authentic Marathi verbs and vocabulary (उदा. आहे, नाही, झाले, सांगितले, समजून घेऊया, महत्त्वाचे मुद्दे).\n"
+            "2. NEVER use Hindi words or verbs like 'है', 'नहीं', 'करते हैं', 'यह', 'वह', 'बताएंगे'.\n"
+            "3. Keep computer/technical words in English (उदा. ऑपरेटिंग सिस्टम, प्रोसेस, मेमरी, सीपीयू)."
         )
-    )
+    elif chosen_lang == "Hindi":
+        lang_directive = (
+            "simple, conversational everyday Hindi (सरल एवं व्यावहारिक बोलचाल की हिंदी).\n"
+            "STRICT HINDI RULES:\n"
+            "1. Write in natural conversational Hindi that students easily understand.\n"
+            "2. Do NOT use overly pure, difficult, archaic Sanskrit words (अति-कठिन शुद्ध हिंदी / क्लिष्ट शब्द न लिखें).\n"
+            "3. Keep technical words in regular English (computer, operating system, memory, CPU, process, code, lecture, exam)."
+        )
+    elif chosen_lang == "Hinglish":
+        lang_directive = (
+            "conversational Indian Hinglish in Roman script.\n"
+            "STRICT HINGLISH RULES:\n"
+            "1. Write in natural, friendly Hinglish (Hindi grammar + English technical words).\n"
+            "2. Example: 'Is video mein hum process management aur CPU scheduling ke baare mein seekhenge.'"
+        )
+    else:
+        lang_directive = "clear, fluent, professional English"
 
     prompt = f"""You are a professional bilingual technical translator.
-Translate each numbered line into {lang_guidance}.
+Translate each numbered line into {lang_directive}.
 CRITICAL RULES:
-1. Translate EVERY line into {lang_guidance}. Do NOT leave lines in English.
+1. Translate EVERY line accurately into the specified language style.
 2. Keep the exact line numbers (1., 2., 3., etc.) on separate lines.
-3. NEVER use Urdu or Arabic script unless explicitly requested.
-4. Output ONLY the translated numbered lines.
+3. Output ONLY the translated numbered lines.
 
 Lines to translate:
 {chr(10).join(numbered_lines)}"""
 
     try:
-        raw = local_llm.call_ollama(prompt, model_name=model_name, num_predict=1200, format_json=False)
+        raw = local_llm.call_ollama(prompt, model_name=model_name, num_predict=800, format_json=False)
         translated_map = {}
         for line in raw.strip().split("\n"):
             m = re.match(r"^\s*(\d+)[\.\)]\s*(.*)", line.strip())

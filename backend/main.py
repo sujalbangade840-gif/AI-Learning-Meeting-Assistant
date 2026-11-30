@@ -304,7 +304,11 @@ def run_offline_background_task(session_id: str, audio_path: str):
     session = database.get_session(session_id) or {}
     is_screen = session.get("recording_mode") in ("screen", "screen_audio") or session.get("has_video")
     src = "screen_recording" if is_screen else "audio_recording"
-    run_unified_background_task(session_id, src, target_language=session.get("output_language", "English"))
+    db_default_lang = database.get_setting("default_output_language", "English")
+    target_lang = session.get("output_language")
+    if not target_lang or target_lang.lower() in ("original", "auto"):
+        target_lang = db_default_lang if db_default_lang and db_default_lang.lower() not in ("original", "auto") else "English"
+    run_unified_background_task(session_id, src, target_language=target_lang)
 
 def run_video_background_task(
     session_id: str,

@@ -107,11 +107,10 @@ export default function NotesPreview({
               disabled={isTranslating}
               className="bg-transparent font-medium text-zinc-700 dark:text-zinc-200 focus:outline-none cursor-pointer"
             >
-              <option value="original">Natural / Original</option>
               <option value="English">English</option>
-              <option value="Hinglish">Hinglish</option>
               <option value="Hindi">Hindi (हिंदी)</option>
               <option value="Marathi">Marathi (मराठी)</option>
+              <option value="Hinglish">Hinglish (हिंग्लिश)</option>
             </select>
             {isTranslating && <Loader2 className="w-3 h-3 text-zinc-500 animate-spin" />}
           </div>

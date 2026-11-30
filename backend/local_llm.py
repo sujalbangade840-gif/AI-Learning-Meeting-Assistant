@@ -327,10 +327,12 @@ def call_ollama(prompt: str, model_name: str, num_predict: int = 1500, format_js
         "prompt": prompt,
         "stream": False,
         "options": {
-            "temperature": 0.3,
+            "num_ctx": 4096,
+            "temperature": 0.2,
             "top_p": 0.9,
-            "repeat_penalty": 1.18,
-            "num_predict": num_predict
+            "repeat_penalty": 1.15,
+            "num_predict": num_predict,
+            "num_thread": 8
         }
     }
     if format_json:

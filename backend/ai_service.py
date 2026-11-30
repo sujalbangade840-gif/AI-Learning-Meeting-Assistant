@@ -221,9 +221,9 @@ def translate_session_notes(session_id: str, target_language: str) -> Dict[str, 
 You are an expert bilingual technical editor.
 Re-express the following session notes into the requested target language: '{target_language}'.
 Maintain all technical terms, names, code, formulas, and structural integrity.
-If target is 'Hinglish', use natural conversational Hindi in Latin script combined with English technical terms.
-If target is 'Hindi', use standard Devnagari Hindi while keeping established technical terms in brackets or standard usage.
-If target is 'Marathi', use standard Devnagari Marathi.
+If target is 'Hinglish', use natural conversational Hindi in Latin script combined with English technical terms (e.g. 'Is lecture mein hum seekhenge...').
+If target is 'Hindi', use simple, conversational everyday Hindi (सरल एवं व्यावहारिक बोलचाल की हिंदी) while keeping technical terms in standard English. Avoid overly pure or difficult Sanskrit words.
+If target is 'Marathi', use authentic Marathi language (अस्सल मराठी भाषा, उदा. आहे, नाही, सांगितले, समजून घेऊया, महत्त्वाचे मुद्दे). Strictly do NOT use Hindi words or verbs.
 If target is 'English', use clear, professional English.
 
 Existing Notes JSON:

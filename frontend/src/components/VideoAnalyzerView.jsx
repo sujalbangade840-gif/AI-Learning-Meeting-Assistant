@@ -34,14 +34,10 @@ import {
 } from '../services/api';
 
 const LANGUAGE_OPTIONS = [
-  { code: 'English', label: 'English (Recommended)' },
+  { code: 'English', label: 'English' },
   { code: 'Hindi', label: 'Hindi (हिंदी)' },
-  { code: 'Hinglish', label: 'Hinglish (Conversational)' },
   { code: 'Marathi', label: 'Marathi (मराठी)' },
-  { code: 'Urdu', label: 'Urdu (اردو)' },
-  { code: 'Spanish', label: 'Spanish (Español)' },
-  { code: 'French', label: 'French (Français)' },
-  { code: 'German', label: 'German (Deutsch)' }
+  { code: 'Hinglish', label: 'Hinglish (हिंग्लिश)' }
 ];
 
 export default function VideoAnalyzerView({
