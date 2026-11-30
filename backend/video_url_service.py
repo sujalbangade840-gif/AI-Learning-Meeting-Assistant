@@ -59,8 +59,11 @@ def validate_url_ssrf(url: str) -> Tuple[bool, str]:
     3. DNS resolution validation (all resolved IPs must be public)
     Returns: (is_safe: bool, normalized_url_or_error: str)
     """
+    clean_url = url.strip()
+    if not clean_url.startswith(("http://", "https://")):
+        clean_url = "https://" + clean_url
     try:
-        parsed = urllib.parse.urlparse(url.strip())
+        parsed = urllib.parse.urlparse(clean_url)
     except Exception as e:
         return False, f"Malformed URL: {e}"
 

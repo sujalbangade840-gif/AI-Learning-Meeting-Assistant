@@ -658,7 +658,7 @@ def get_session_video(session_id: str):
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    video_path = session.get("audio_path")
+    video_path = session.get("video_path") or session.get("audio_path")
     if not video_path or not os.path.exists(video_path):
         raise HTTPException(status_code=404, detail="Video file not found")
 

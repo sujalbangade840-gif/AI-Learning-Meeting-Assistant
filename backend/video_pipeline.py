@@ -54,6 +54,7 @@ def run_video_analysis_pipeline(
         database.update_session(session_id, {
             "title": dl_info.get("title", session.get("title")),
             "video_path": dl_path,
+            "audio_path": dl_path,
             "has_video": 1,
             "file_size": os.path.getsize(dl_path) if os.path.exists(dl_path) else 0
         })
@@ -144,6 +145,7 @@ def run_video_analysis_pipeline(
         "video_overview": ai_analysis.get("video_overview", {}),
         "detailed_summary": ai_analysis.get("detailed_summary", {}),
         "video_purpose": ai_analysis.get("video_purpose", {}),
+        "purpose_of_video": ai_analysis.get("video_purpose", {}),
         "creator_communication": ai_analysis.get("creator_communication", {}),
         "visual_analysis": {
             "total_frames_sampled": len(correlated_keyframes),
@@ -151,6 +153,11 @@ def run_video_analysis_pipeline(
         },
         "learning_content": ai_analysis.get("learning_content", {}),
         "transcript_data": {
+            "language": detected_lang,
+            "full_transcript": full_transcript,
+            "segments": segments
+        },
+        "transcription": {
             "language": detected_lang,
             "full_transcript": full_transcript,
             "segments": segments

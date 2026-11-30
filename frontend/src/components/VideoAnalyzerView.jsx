@@ -300,9 +300,9 @@ export default function VideoAnalyzerView({
 
   const va = sessionData?.video_analysis || {};
   const overview = va.video_overview || {};
-  const transcription = va.transcription || {};
+  const transcription = va.transcription || va.transcript_data || {};
   const summary = va.detailed_summary || {};
-  const purpose = va.purpose_of_video || {};
+  const purpose = va.purpose_of_video || va.video_purpose || {};
   const creatorComm = va.creator_communication || {};
   const visualAnalysis = va.visual_analysis || {};
   const learning = va.learning_content || {};
@@ -619,12 +619,37 @@ export default function VideoAnalyzerView({
             <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Video Analysis Failed</h3>
             <p className="text-xs text-rose-600 dark:text-rose-400">{errorMessage}</p>
           </div>
-          <button
-            onClick={() => setStatus('idle')}
-            className="px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold"
-          >
-            Try Again
-          </button>
+          <div className="flex flex-wrap justify-center gap-2 pt-2">
+            <button
+              onClick={() => {
+                if (sessionData?.video_url) {
+                  setVideoUrl(sessionData.video_url);
+                  setInputMethod('link');
+                }
+                setSessionId(null);
+                setSessionData(null);
+                setErrorMessage(null);
+                setStatus('idle');
+              }}
+              className="px-4 py-2 rounded-md bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold transition-colors shadow-xs"
+            >
+              {sessionData?.video_url ? 'Re-analyze This Video' : 'Analyze New Video'}
+            </button>
+            <button
+              onClick={() => {
+                setSessionId(null);
+                setSessionData(null);
+                setSelectedFile(null);
+                setFilePreviewUrl(null);
+                setVideoUrl('');
+                setErrorMessage(null);
+                setStatus('idle');
+              }}
+              className="px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition-colors"
+            >
+              Start Fresh
+            </button>
+          </div>
         </div>
       )}
 
