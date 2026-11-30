@@ -217,9 +217,14 @@ def translate_video_analysis(
     model_name: str = "qwen2.5:1.5b"
 ) -> Dict[str, Any]:
     """
-    Translates or re-expresses existing video analysis notes into the requested target language.
-    Preserves all timestamps, keyframe references, and JSON structure.
+    Translates textual content in video analysis into the requested target language.
+    Guarantees that all timestamps, keyframe images, segments, and JSON keys are 100% preserved.
     """
+    import copy
+    import re
+    if not analysis_data or not isinstance(analysis_data, dict):
+        return analysis_data
+
     valid_langs = {
         "en": "English", "english": "English",
         "hi": "Hindi", "hindi": "Hindi",
@@ -229,26 +234,137 @@ def translate_video_analysis(
     }
     chosen_lang = valid_langs.get((target_language or "").strip().lower(), target_language or "English")
 
-    translation_prompt = f"""You are a professional bilingual technical editor.
-Translate the textual content in the following video analysis document into: '{chosen_lang}'.
-RULES:
-1. Translate all titles, summaries, topics, definitions, bullet points, and conclusions into {chosen_lang}.
-2. If {chosen_lang} is English: output in clear, fluent English. Never use Urdu or Arabic script.
-3. If {chosen_lang} is Hindi: output in standard Devanagari Hindi (हिंदी).
-4. If {chosen_lang} is Hinglish: output in conversational Roman script Hindi/English.
-5. If {chosen_lang} is Marathi: output in standard Devanagari Marathi (मराठी).
-6. If {chosen_lang} is Urdu: output in Urdu (اردو).
-7. KEEP all timestamps, keyframe URLs, IDs, numbers, and JSON keys EXACTLY IDENTICAL.
-8. Respond ONLY with the valid translated JSON.
+    res = copy.deepcopy(analysis_data)
+    overview = res.get("video_overview") or {}
+    summary = res.get("detailed_summary") or {}
+    purpose = res.get("video_purpose") or res.get("purpose_of_video") or {}
+    learning = res.get("learning_content") or {}
 
-CURRENT DOCUMENT:
-{json.dumps(analysis_data, ensure_ascii=False)}
-"""
-    raw_resp = local_llm.call_ollama(translation_prompt, model_name=model_name, num_predict=2000, format_json=True)
-    parsed = local_llm.safe_parse_json(raw_resp)
-    if parsed and isinstance(parsed, dict):
-        if "video_overview" in parsed and isinstance(parsed["video_overview"], dict):
-            parsed["video_overview"]["output_language"] = chosen_lang
-        return parsed
-    return analysis_data
+    # Extract all text items to translate with precise tracking
+    items = []
+    
+    # 0: title
+    items.append(overview.get("title", "") or "Video Analysis")
+    # 1: short_overview
+    items.append(overview.get("short_overview", "") or "")
+    # 2: detailed_summary
+    items.append(summary.get("detailed_summary", "") or summary.get("short_summary", "") or "")
+    # 3: main_conclusions
+    items.append(summary.get("main_conclusions", "") or "")
+    # 4: why_created
+    items.append(purpose.get("why_created", "") or "")
+    # 5: main_objective
+    items.append(purpose.get("main_objective", "") or "")
+    # 6: core_message
+    items.append(purpose.get("core_message", "") or "")
+
+    # Takeaways (up to 3)
+    takeaways = (summary.get("key_takeaways") or [])[:3]
+    takeaway_start_idx = len(items)
+    for t in takeaways:
+        items.append(str(t))
+    takeaway_end_idx = len(items)
+
+    # Topics (up to 3 topics: title and content)
+    topics = (summary.get("topic_wise_summary") or [])[:3]
+    topic_indices = []
+    for t in topics:
+        if isinstance(t, dict):
+            t_idx = len(items)
+            items.append(t.get("title", ""))
+            c_idx = len(items)
+            items.append(t.get("content", ""))
+            topic_indices.append((t_idx, c_idx))
+
+    # Definitions (up to 3 definitions: term and definition)
+    defs = (learning.get("definitions") or [])[:3]
+    def_indices = []
+    for d in defs:
+        if isinstance(d, dict):
+            term_idx = len(items)
+            items.append(d.get("term", ""))
+            def_idx = len(items)
+            items.append(d.get("definition", ""))
+            def_indices.append((term_idx, def_idx))
+
+    # Build numbered prompt
+    numbered_lines = [f"{i+1}. {txt.strip()}" for i, txt in enumerate(items) if txt.strip()]
+    if not numbered_lines:
+        return res
+
+    lang_guidance = "standard Devanagari Hindi (हिंदी)" if chosen_lang == "Hindi" else (
+        "standard Devanagari Marathi (मराठी)" if chosen_lang == "Marathi" else (
+            "conversational Roman script Hinglish" if chosen_lang == "Hinglish" else chosen_lang
+        )
+    )
+
+    prompt = f"""You are a professional bilingual technical translator.
+Translate each numbered line into {lang_guidance}.
+CRITICAL RULES:
+1. Translate EVERY line into {lang_guidance}. Do NOT leave lines in English.
+2. Keep the exact line numbers (1., 2., 3., etc.) on separate lines.
+3. NEVER use Urdu or Arabic script unless explicitly requested.
+4. Output ONLY the translated numbered lines.
+
+Lines to translate:
+{chr(10).join(numbered_lines)}"""
+
+    try:
+        raw = local_llm.call_ollama(prompt, model_name=model_name, num_predict=1200, format_json=False)
+        translated_map = {}
+        for line in raw.strip().split("\n"):
+            m = re.match(r"^\s*(\d+)[\.\)]\s*(.*)", line.strip())
+            if m:
+                idx = int(m.group(1)) - 1
+                val = m.group(2).strip()
+                if val:
+                    translated_map[idx] = val
+
+        if 0 in translated_map and "video_overview" in res and isinstance(res["video_overview"], dict):
+            res["video_overview"]["title"] = translated_map[0]
+        if 1 in translated_map and "video_overview" in res and isinstance(res["video_overview"], dict):
+            res["video_overview"]["short_overview"] = translated_map[1]
+        if "video_overview" in res and isinstance(res["video_overview"], dict):
+            res["video_overview"]["output_language"] = chosen_lang
+
+        if "detailed_summary" in res and isinstance(res["detailed_summary"], dict):
+            if 2 in translated_map:
+                res["detailed_summary"]["detailed_summary"] = translated_map[2]
+                res["detailed_summary"]["short_summary"] = translated_map[2]
+            if 3 in translated_map:
+                res["detailed_summary"]["main_conclusions"] = translated_map[3]
+            
+            tr_takeaways = [translated_map[i] for i in range(takeaway_start_idx, takeaway_end_idx) if i in translated_map]
+            if tr_takeaways:
+                res["detailed_summary"]["key_takeaways"] = tr_takeaways
+                res["detailed_summary"]["important_points"] = tr_takeaways
+
+            for i, (t_idx, c_idx) in enumerate(topic_indices):
+                if i < len(res["detailed_summary"].get("topic_wise_summary", [])):
+                    orig_t = res["detailed_summary"]["topic_wise_summary"][i]
+                    if t_idx in translated_map: orig_t["title"] = translated_map[t_idx]
+                    if c_idx in translated_map: orig_t["content"] = translated_map[c_idx]
+
+        for p_key in ("video_purpose", "purpose_of_video"):
+            if p_key in res and isinstance(res[p_key], dict):
+                if 4 in translated_map: res[p_key]["why_created"] = translated_map[4]
+                if 5 in translated_map:
+                    res[p_key]["main_objective"] = translated_map[5]
+                    res[p_key]["core_message"] = translated_map[5]
+                if 6 in translated_map and translated_map[6]:
+                    res[p_key]["core_message"] = translated_map[6]
+
+        if "learning_content" in res and isinstance(res["learning_content"], dict):
+            for i, (term_idx, def_idx) in enumerate(def_indices):
+                if i < len(res["learning_content"].get("definitions", [])):
+                    orig_d = res["learning_content"]["definitions"][i]
+                    if term_idx in translated_map: orig_d["term"] = translated_map[term_idx]
+                    if def_idx in translated_map: orig_d["definition"] = translated_map[def_idx]
+
+        return res
+
+    except Exception as e:
+        logger.error(f"Error during line-based translation: {e}")
+
+    return res
 

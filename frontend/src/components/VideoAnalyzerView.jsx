@@ -251,11 +251,12 @@ export default function VideoAnalyzerView({
     setIsTranslating(true);
     try {
       const res = await translateNotes(sessionId, targetLang);
-      if (res && res.video_analysis) {
+      if (res) {
         setSessionData(prev => ({
           ...prev,
           output_language: targetLang,
-          video_analysis: res.video_analysis
+          video_analysis: res.video_analysis || prev.video_analysis,
+          notes: res.notes || prev.notes
         }));
       }
     } catch (err) {
@@ -299,13 +300,41 @@ export default function VideoAnalyzerView({
   };
 
   const va = sessionData?.video_analysis || {};
-  const overview = va.video_overview || {};
-  const transcription = va.transcription || va.transcript_data || {};
-  const summary = va.detailed_summary || {};
-  const purpose = va.purpose_of_video || va.video_purpose || {};
+  const notes = sessionData?.notes || {};
+  const overview = va.video_overview || {
+    title: notes.session_title || sessionData?.title || 'Video Overview',
+    short_overview: notes.transcript_summary || '',
+    main_topic: notes.classification?.category || 'Educational',
+    video_category: notes.classification?.category || 'Lecture',
+    output_language: sessionData?.output_language || 'English'
+  };
+  const transcription = va.transcription || va.transcript_data || {
+    segments: notes.segments || [],
+    full_transcript: notes.full_transcript || sessionData?.transcript || ''
+  };
+  const summary = va.detailed_summary || {
+    short_summary: notes.transcript_summary || '',
+    detailed_summary: notes.transcript_summary || '',
+    topic_wise_summary: notes.detailed_notes || [],
+    important_points: notes.revision_notes || [],
+    key_takeaways: notes.key_takeaways || []
+  };
+  const purpose = va.purpose_of_video || va.video_purpose || {
+    why_created: notes.classification?.rationale || '',
+    main_objective: notes.transcript_summary || '',
+    core_message: notes.transcript_summary || ''
+  };
   const creatorComm = va.creator_communication || {};
-  const visualAnalysis = va.visual_analysis || {};
-  const learning = va.learning_content || {};
+  const visualAnalysis = va.visual_analysis || {
+    visual_timeline: notes.visual_keyframes || [],
+    diagrams_and_drawings: notes.diagrams || []
+  };
+  const learning = va.learning_content || {
+    core_concepts: notes.detailed_notes || [],
+    definitions: notes.definitions || [],
+    questions_and_practice: notes.exam_questions || [],
+    quick_revision_points: notes.revision_notes || []
+  };
 
   const transcriptSegments = transcription.segments || [];
   const filteredSegments = transcriptSegments.filter(seg =>

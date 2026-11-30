@@ -463,42 +463,77 @@ async def translate_session(session_id: str, request: TranslateRequest):
         raise HTTPException(status_code=404, detail="Session not found")
 
     target_lang = (request.language or "English").strip()
+    current_va = session.get("video_analysis")
+    current_notes = session.get("notes")
 
-    # Video analysis session translation
-    if session.get("analysis_type") == "video" and session.get("video_analysis"):
-        current_va = session.get("video_analysis")
+    # If video_analysis is corrupt or missing standard keys, reconstruct from notes first
+    if (not current_va or not current_va.get("video_overview")) and current_notes:
+        try:
+            _, current_va = unified_engine.adapt_to_unified_session_format(
+                raw_ai=current_notes,
+                session=session,
+                classification=current_notes.get("classification", {"category": session.get("session_type", "college_lecture")}),
+                keyframes=current_notes.get("visual_keyframes", []),
+                segments=current_notes.get("segments", []),
+                full_transcript=current_notes.get("full_transcript", session.get("transcript", "")),
+                target_language=session.get("output_language", "English"),
+                detected_language=current_notes.get("detected_language", "English")
+            )
+        except Exception as e:
+            print(f"Warning: failed to reconstruct video_analysis from notes: {e}")
+
+    translated_va = None
+    if current_va and current_va.get("video_overview"):
         translated_va = video_intelligence.translate_video_analysis(current_va, target_language=target_lang)
-        database.update_session(session_id, {
-            "video_analysis": translated_va,
-            "output_language": target_lang
-        })
-        return {
-            "session_id": session_id,
-            "output_language": target_lang,
-            "video_analysis": translated_va
-        }
 
-    # Standard audio/meeting session notes translation
-    if session.get("notes"):
-        current_notes = session.get("notes")
-        prompt = f"""You are a professional bilingual technical editor.
-Translate the following session notes into '{target_lang}'.
-Maintain all technical terms, names, and structure.
-Never output in Urdu or Arabic script unless '{target_lang}' is explicitly Urdu.
-Respond ONLY with valid JSON having identical keys.
+    translated_notes = None
+    if current_notes:
+        import copy
+        translated_notes = copy.deepcopy(current_notes)
+        if translated_va and translated_va.get("video_overview"):
+            translated_notes["session_title"] = translated_va["video_overview"].get("title", translated_notes.get("session_title"))
+            translated_notes["transcript_summary"] = translated_va.get("detailed_summary", {}).get("short_summary", translated_notes.get("transcript_summary"))
+            translated_notes["output_language"] = target_lang
+            if translated_va.get("detailed_summary", {}).get("key_takeaways"):
+                translated_notes["key_takeaways"] = translated_va["detailed_summary"]["key_takeaways"]
+            if translated_va.get("detailed_summary", {}).get("important_points"):
+                translated_notes["revision_notes"] = translated_va["detailed_summary"]["important_points"]
+            
+            tr_topics = translated_va.get("detailed_summary", {}).get("topic_wise_summary", [])
+            for i, tr_t in enumerate(tr_topics):
+                if i < len(translated_notes.get("detailed_notes", [])):
+                    if tr_t.get("title"): translated_notes["detailed_notes"][i]["title"] = tr_t["title"]
+                    if tr_t.get("content"): translated_notes["detailed_notes"][i]["content"] = tr_t["content"]
 
-{json.dumps(current_notes, ensure_ascii=False)}
-"""
-        raw_resp = local_llm.call_ollama(prompt, num_predict=1800, format_json=True)
-        parsed = local_llm.safe_parse_json(raw_resp)
-        if parsed:
-            database.update_session(session_id, {
-                "notes": parsed,
-                "output_language": target_lang
-            })
-            return {"session_id": session_id, "output_language": target_lang, "notes": parsed}
+            tr_defs = translated_va.get("learning_content", {}).get("definitions", [])
+            for i, tr_d in enumerate(tr_defs):
+                if i < len(translated_notes.get("definitions", [])):
+                    if tr_d.get("term"): translated_notes["definitions"][i]["term"] = tr_d["term"]
+                    if tr_d.get("definition"): translated_notes["definitions"][i]["definition"] = tr_d["definition"]
+        else:
+            translated_notes["output_language"] = target_lang
 
-    return {"session_id": session_id, "output_language": target_lang}
+    updates = {"output_language": target_lang}
+    if translated_va:
+        updates["video_analysis"] = translated_va
+    if translated_notes:
+        updates["notes"] = translated_notes
+        if translated_notes.get("session_title"):
+            updates["title"] = translated_notes["session_title"]
+
+    database.update_session(session_id, updates)
+
+    try:
+        pdf_service.generate_session_pdf(session_id, force_regenerate=True)
+    except Exception as e:
+        print(f"Warning: PDF regeneration on translate failed: {e}")
+
+    return {
+        "session_id": session_id,
+        "output_language": target_lang,
+        "video_analysis": translated_va or session.get("video_analysis"),
+        "notes": translated_notes or session.get("notes")
+    }
 
 # ==========================================
 # AI Video Analyzer Endpoints

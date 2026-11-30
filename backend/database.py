@@ -165,7 +165,10 @@ def update_session(session_id: str, updates: Dict[str, Any]):
             values.append(json.dumps(v, ensure_ascii=False))
         elif k not in ("notes", "video_analysis") and k in ALLOWED_UPDATE_COLUMNS:
             fields.append(f"{k} = ?")
-            values.append(v)
+            if isinstance(v, (dict, list)):
+                values.append(json.dumps(v, ensure_ascii=False))
+            else:
+                values.append(v)
     if not fields:
         conn.close()
         return
